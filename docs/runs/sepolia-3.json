@@ -1,0 +1,102 @@
+{
+  "network": "sepolia",
+  "contract": "0xe6408a6860Ef8E93691ab323276389B01e1f79F7",
+  "gameId": 3,
+  "totalSeconds": 160.4,
+  "log": [
+    {
+      "step": "createGame",
+      "tx": "0x8d6523633f51a43b2eda5cd1e84b1e2a1b907247725633e145bf4aed49aa69b0"
+    },
+    {
+      "step": "round",
+      "round": 1,
+      "declared": 9,
+      "outcome": "passed",
+      "declareTx": "0x335945975f2c22bf42b65ef29f277cc49a0f1c7d0e782ca3b708e1286bb35a65",
+      "resolveTx": "0xf130a2169c93afbd692f1edafc9190be9aff5cc6fef9e1c790cf78a037f2b6d1",
+      "userDecryptMs": 8760,
+      "publicDecryptMs": 4508,
+      "chips": [
+        21,
+        39
+      ]
+    },
+    {
+      "step": "round",
+      "round": 2,
+      "declared": 6,
+      "outcome": "passed",
+      "declareTx": "0x520bf27268fa40f9bfe1db72f75f4c549fe8002543aba37956a1a30b4478f637",
+      "resolveTx": "0x72b868a3580520c1826b733ef7ce7604e2782b214bfa66bc34a25e136ec2ae43",
+      "userDecryptMs": 5577,
+      "publicDecryptMs": 5462,
+      "chips": [
+        15,
+        45
+      ]
+    },
+    {
+      "step": "round",
+      "round": 3,
+      "declared": 5,
+      "outcome": "passed",
+      "declareTx": "0x72f10e3785927fe26449a8da42d0b62e09e5630c342c542d12a41c49679b4d33",
+      "resolveTx": "0xfdf6541034fa82bdae18654464e6df4bf07af6f57b8e95dde77aebf139850f00",
+      "userDecryptMs": 4536,
+      "publicDecryptMs": 5474,
+      "chips": [
+        10,
+        50
+      ]
+    },
+    {
+      "step": "round",
+      "round": 4,
+      "declared": 6,
+      "outcome": "passed",
+      "declareTx": "0x417a60d1e1bb32fbbd1db4acec9ee41624dddd206f761e1eb129f36e270668c5",
+      "resolveTx": "0x541dcbbbb5dd45fb981d5e0ed908dd03b4d401e3c31c3363df43fe8cba1c5458",
+      "userDecryptMs": 5621,
+      "publicDecryptMs": 4461,
+      "chips": [
+        4,
+        56
+      ]
+    },
+    {
+      "step": "round",
+      "round": 5,
+      "declared": 5,
+      "outcome": "passed",
+      "declareTx": "0xa4e99709c7f511c2d12888268be939e22a9f831777a520b81646a44e0e63bd8a",
+      "resolveTx": "0x47f91ee2f435fb99480d020bd764f0ae8dc236adf641f9d3fba4b8faf7d62fe4",
+      "userDecryptMs": 5788,
+      "publicDecryptMs": 4445,
+      "chips": [
+        -1,
+        61
+      ]
+    },
+    {
+      "step": "round",
+      "round": 6,
+      "declared": 5,
+      "outcome": "inspected, honest",
+      "declareTx": "0x9bb766bff1673385e31454d39bca608a2077f534b34c032d1057fa81912888d2",
+      "resolveTx": "0xa9523d849247bf934250e4e6783f87efb0c880de307b6591d39b307d342c518f",
+      "userDecryptMs": 5593,
+      "publicDecryptMs": 4601,
+      "chips": [
+        -2,
+        62
+      ]
+    },
+    {
+      "step": "finalize",
+      "tx": "0xd7ddf1285fd2877616ca583ff24233f6c5a66c3489630f4d075ba22d60ba7abd",
+      "result": "customs bot wins",
+      "finalDecryptMs": 8510
+    }
+  ]
+}

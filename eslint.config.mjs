@@ -7,6 +7,8 @@ export default tseslint.config(
   {
     ignores: [
       "fhevmTemp/**",
+      "web/dist/**",
+      "web/node_modules/**",
       "tmp/**",
       ".coverage_artifacts/**",
       ".coverage_cache/**",
