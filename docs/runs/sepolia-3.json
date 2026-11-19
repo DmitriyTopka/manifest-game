@@ -17,10 +17,7 @@
       "resolveTx": "0xf130a2169c93afbd692f1edafc9190be9aff5cc6fef9e1c790cf78a037f2b6d1",
       "userDecryptMs": 8760,
       "publicDecryptMs": 4508,
-      "chips": [
-        21,
-        39
-      ]
+      "chips": [21, 39]
     },
     {
       "step": "round",
@@ -31,10 +28,7 @@
       "resolveTx": "0x72b868a3580520c1826b733ef7ce7604e2782b214bfa66bc34a25e136ec2ae43",
       "userDecryptMs": 5577,
       "publicDecryptMs": 5462,
-      "chips": [
-        15,
-        45
-      ]
+      "chips": [15, 45]
     },
     {
       "step": "round",
@@ -45,10 +39,7 @@
       "resolveTx": "0xfdf6541034fa82bdae18654464e6df4bf07af6f57b8e95dde77aebf139850f00",
       "userDecryptMs": 4536,
       "publicDecryptMs": 5474,
-      "chips": [
-        10,
-        50
-      ]
+      "chips": [10, 50]
     },
     {
       "step": "round",
@@ -59,10 +50,7 @@
       "resolveTx": "0x541dcbbbb5dd45fb981d5e0ed908dd03b4d401e3c31c3363df43fe8cba1c5458",
       "userDecryptMs": 5621,
       "publicDecryptMs": 4461,
-      "chips": [
-        4,
-        56
-      ]
+      "chips": [4, 56]
     },
     {
       "step": "round",
@@ -73,10 +61,7 @@
       "resolveTx": "0x47f91ee2f435fb99480d020bd764f0ae8dc236adf641f9d3fba4b8faf7d62fe4",
       "userDecryptMs": 5788,
       "publicDecryptMs": 4445,
-      "chips": [
-        -1,
-        61
-      ]
+      "chips": [-1, 61]
     },
     {
       "step": "round",
@@ -87,10 +72,7 @@
       "resolveTx": "0xa9523d849247bf934250e4e6783f87efb0c880de307b6591d39b307d342c518f",
       "userDecryptMs": 5593,
       "publicDecryptMs": 4601,
-      "chips": [
-        -2,
-        62
-      ]
+      "chips": [-2, 62]
     },
     {
       "step": "finalize",
