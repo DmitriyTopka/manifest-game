@@ -185,6 +185,7 @@ async function readState(id: number): Promise<GameView> {
 
 const crateCache = new Map<string, number[]>();
 let lastShownOutcome = -1;
+let lastSig = "";
 let busy = false;
 
 async function game(id: number) {
@@ -204,7 +205,9 @@ async function game(id: number) {
 async function drawGame(id: number) {
   const s = await readState(id);
   if (s.player0 === ZeroAddress)
-    return render(`<p>Match ${id} does not exist yet.</p><a class="btn" href="./">Back</a>`);
+    return render(
+      `<p class="muted">Looking for match ${id}. A new match can take a few seconds to reach every node.</p><a class="btn ghost" href="./">Back</a>`,
+    );
   const myIdx = me
     ? me.toLowerCase() === s.player0.toLowerCase()
       ? 0
@@ -212,6 +215,10 @@ async function drawGame(id: number) {
         ? 1
         : -1
     : -1;
+  // Re-render only when something visible changed, so a half-moved slider is never reset under the player's finger.
+  const sig = JSON.stringify([s.phase, s.round, s.chips0, s.chips1, s.declared, s.winner, myIdx, crateCache.size]);
+  if (sig === lastSig) return;
+  lastSig = sig;
   const smugglerIdx = s.vsBot ? 0 : s.round % 2;
   const iSmuggle = myIdx === smugglerIdx;
   const iCustoms = myIdx !== -1 && !iSmuggle;
@@ -373,16 +380,21 @@ function wire(id: number, s: GameView, myIdx: number) {
       document.getElementById("truth")!.textContent = v >= load ? "telling the truth" : `hiding ${load - v}`;
     });
   }
-  on("sign", "Signing…", async () => {
+  on("sign", "Sending your manifest…", async () => {
+    const b = document.getElementById("sign") as HTMLButtonElement;
     await send(writeGame().declare(id, Number(decl!.value)));
-    if (s.vsBot) await settle(id, PHASE.Reveal);
+    if (s.vsBot) await settle(id, PHASE.Reveal, (t) => (b.textContent = t));
   });
   on("pass", "Waving through…", () => send(writeGame().customs(id, false)));
   on("inspect", "Inspecting…", async () => {
+    const b = document.getElementById("inspect") as HTMLButtonElement;
     await send(writeGame().customs(id, true));
-    await settle(id, PHASE.Reveal);
+    await settle(id, PHASE.Reveal, (t) => (b.textContent = t));
   });
-  on("settle", "Opening…", () => settle(id, s.phase));
+  on("settle", "Opening…", () => {
+    const b = document.getElementById("settle") as HTMLButtonElement;
+    return settle(id, s.phase, (t) => (b.textContent = t));
+  });
   on("myCargo", "Decrypting…", async () => {
     const h: string = await retry(() => readGame.getCargo(id, myIdx, pin()));
     const v = await decryptMine([h]);
@@ -394,15 +406,31 @@ function wire(id: number, s: GameView, myIdx: number) {
 }
 
 /** Fetch the KMS-signed decryption and submit it. Anyone can do this; the contract checks the signatures. */
-async function settle(id: number, phase: number) {
+async function settle(id: number, phase: number, say: (t: string) => void = () => {}) {
+  say(phase === PHASE.FinalReveal ? "Comparing hidden totals…" : "Customs is deciding…");
   const handle: string = await retry(() => readGame.getPending(id, pin()));
   const r = await decryptPublic(handle);
+  say(phase === PHASE.FinalReveal ? "Recording the winner…" : "Breaking the seal…");
   const c = writeGame();
-  await send(
-    phase === PHASE.FinalReveal ? c.finalize(id, r.cleartexts, r.proof) : c.resolveRound(id, r.cleartexts, r.proof),
-  );
+  try {
+    // Gas estimation can hit a node that has not seen the reveal request yet, so retry a few times.
+    await retry(
+      () =>
+        send(
+          phase === PHASE.FinalReveal
+            ? c.finalize(id, r.cleartexts, r.proof)
+            : c.resolveRound(id, r.cleartexts, r.proof),
+        ),
+      6,
+      3000,
+    );
+  } catch (e) {
+    // If the opponent already submitted the same proof, the round moved on and there is nothing to do.
+    const now = await readState(id);
+    if (now.phase === phase) throw e;
+  }
   const s = await readState(id);
-  if (s.phase === PHASE.FinalReveal) await settle(id, PHASE.FinalReveal);
+  if (s.phase === PHASE.FinalReveal) await settle(id, PHASE.FinalReveal, say);
 }
 
 // ---------------------------------------------------------------- replay and verify (no wallet)
@@ -472,7 +500,24 @@ async function replay(id: number) {
 
 // ---------------------------------------------------------------- router
 
+if (import.meta.env.DEV && import.meta.env.VITE_DEV_MNEMONIC) {
+  const { installDevWallet } = await import("./devwallet");
+  installDevWallet(
+    import.meta.env.VITE_DEV_MNEMONIC,
+    import.meta.env.VITE_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com",
+  );
+}
+
 if (window.ethereum?.on) window.ethereum.on("accountsChanged", () => location.reload());
+// Reconnect silently if this site was already allowed to see the account.
+if (window.ethereum) {
+  try {
+    const accts = (await window.ethereum.request({ method: "eth_accounts" })) as string[];
+    if (accts.length) await ensureWallet();
+  } catch {
+    /* stay disconnected */
+  }
+}
 const gameId = Number(params.get("game"));
 const replayId = Number(params.get("replay"));
 if (params.has("how")) how();
