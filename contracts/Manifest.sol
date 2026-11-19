@@ -60,7 +60,7 @@ contract Manifest is ZamaEthereumConfig {
     uint8[13] public botThreshold = [12, 10, 8, 7, 5, 4, 2, 1, 2, 2, 4, 7, 8];
 
     uint256 public gameCount;
-    mapping(uint256 => Game) private _games;
+    mapping(uint256 gameId => Game game) private _games;
 
     event GameCreated(uint256 indexed gameId, address indexed player0, address indexed player1, bool vsBot);
     event RoundStarted(uint256 indexed gameId, uint8 round, address smuggler);
@@ -279,7 +279,7 @@ contract Manifest is ZamaEthereumConfig {
         (uint8 s, ) = _roles(g);
         address smuggler = g.players[s];
         euint8 sum = FHE.asEuint8(0);
-        for (uint256 i = 0; i < 4; i++) {
+        for (uint256 i = 0; i < 4; ++i) {
             euint8 crate = FHE.randEuint8(4); // 0..3 units, generated inside this transaction
             FHE.allowThis(crate);
             FHE.allow(crate, smuggler);
@@ -324,7 +324,7 @@ contract Manifest is ZamaEthereumConfig {
     }
 
     function _advance(uint256 gameId, Game storage g) private {
-        g.round += 1;
+        ++g.round;
         if (g.round < ROUNDS) {
             _startRound(gameId, g);
         } else {
@@ -355,11 +355,7 @@ contract Manifest is ZamaEthereumConfig {
 
     /// @dev Verifies the KMS signatures for the pending handle. The phase changes right after,
     /// so the same proof cannot be replayed on this game or reused for another round.
-    function _checkedUint8(
-        bytes32 handle,
-        bytes calldata cleartexts,
-        bytes calldata proof
-    ) private returns (uint8) {
+    function _checkedUint8(bytes32 handle, bytes calldata cleartexts, bytes calldata proof) private returns (uint8) {
         bytes32[] memory handles = new bytes32[](1);
         handles[0] = handle;
         FHE.checkSignatures(handles, cleartexts, proof);

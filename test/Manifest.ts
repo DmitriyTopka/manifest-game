@@ -63,7 +63,12 @@ describe("Manifest", function () {
   async function reveal(id: bigint) {
     const handle = await game.getPending(id);
     const res = await fhevm.publicDecrypt([handle]);
-    return { handle, cleartexts: res.abiEncodedClearValues, proof: res.decryptionProof, value: Number(res.clearValues[handle]) };
+    return {
+      handle,
+      cleartexts: res.abiEncodedClearValues,
+      proof: res.decryptionProof,
+      value: Number(res.clearValues[handle as `0x${string}`]),
+    };
   }
 
   async function resolve(id: bigint) {
