@@ -1,15 +1,136 @@
 # Manifest
 
-A two-player smuggling game where your cargo is encrypted onchain. Customs can stop and search you, but if they wave you
-through, nobody ever learns what you carried.
+**0 cargo values made public in a full 6-round match on Sepolia**
+([match 3, final tx](https://sepolia.etherscan.io/tx/0xd7ddf1285fd2877616ca583ff24233f6c5a66c3489630f4d075ba22d60ba7abd)).
 
-Work in progress. Contract and tests in `contracts/Manifest.sol` and `test/Manifest.ts`.
+Play: _link added at submission_ · Verify a finished match without a wallet: `/?replay=3` · Judges:
+[JUDGE_QUICKSTART.md](JUDGE_QUICKSTART.md)
+
+> This project is not audited, endorsed or operated by Zama. Use at your own risk.
+
+Manifest is a two-player smuggling game where your cargo is encrypted onchain. Customs can stop you and search the ship.
+If they wave you through, nobody ever learns what you carried. Not your opponent, not the block explorer, not us.
+
+You can play a friend over a day, one move at a time, or play solo against a customs bot whose decisions are themselves
+computed under encryption.
+
+## What breaks if the state were public
+
+If the crates were readable, customs would inspect only the liars and wave everyone else through. Lying would never pay,
+so nobody would lie, and the game would turn into arithmetic.
+
+Commit-reveal does not save it either. A commit always ends with a reveal, and the whole point here is that a ship that
+passes is never opened. In Manifest a passed cargo goes into an encrypted score and stays there. Even at the end only
+one bit is published: who won.
+
+## A round
+
+1. The contract fills four crates with 0 to 3 units each using `FHE.randEuint8(4)` inside the transaction that starts
+   the round. Only the smuggler is allowed to decrypt them.
+2. The smuggler declares a number from 0 to 12 and pays that much duty to customs, in public chips.
+3. Customs waves the ship through or inspects it.
+4. **Waved through:** the cargo is added to the smuggler's encrypted score. Nothing is decrypted.
+5. **Inspected:** the contract compares the encrypted sum with the declaration and publishes one code. Honest means
+   customs pays 4 chips for the delay. Lying means the cargo is confiscated and the smuggler pays a 6-chip fine.
+6. Roles swap every round. After 6 rounds, chips plus hidden cargo decide the match. The two totals are compared under
+   encryption and only the result is decrypted.
+
+Solo mode: customs is a bot. It inspects when `FHE.randEuint8(16) < k[D]`, where `k` depends only on the public
+declaration `D`. The coin is encrypted, so the smuggler cannot see the decision coming, and the bot never reads anyone's
+crates.
+
+## What is encrypted and what is public
+
+| Data                                 | Who can read it                         | Ever made public                           |
+| ------------------------------------ | --------------------------------------- | ------------------------------------------ |
+| The four crates of a round           | the smuggler of that round              | never                                      |
+| Cargo that got through, per player   | that player only                        | never                                      |
+| The bot's inspection coin            | nobody                                  | only as part of the round code             |
+| Round code: passed / honest / caught | everyone, after a KMS-signed decryption | yes, one per bot round or human inspection |
+| Final result: who won                | everyone                                | yes, once                                  |
+| Declarations, duty, fines, chips     | everyone                                | public by design                           |
+
+Read access is per handle. A player's access to round 1 crates gives nothing on round 2, which belongs to the other
+player. There is a test for exactly that.
+
+## Fairness: check a round yourself
+
+1. Open `/?replay=<match>` on the demo site. No wallet needed. It rebuilds the match from contract events.
+2. Press **Verify** on any round. The page asks Zama's relayer to decrypt that round's public handle again and checks
+   the value against the outcome the contract recorded.
+3. Follow the transaction links. The crates were drawn with `FHE.randEuint8` in the transaction that started the round,
+   before the smuggler could act. The outcome was accepted only after `FHE.checkSignatures` verified the KMS signatures.
+
+A proof cannot be replayed. The pending handle is tied to one game and one phase, and the phase moves on as soon as the
+proof is used. Tests cover a second submission, a proof from an older round, a proof from another game and a forged
+cleartext.
+
+## Zama Protocol pieces used
+
+| Piece                                                 | Where                                  | Why                                                   |
+| ----------------------------------------------------- | -------------------------------------- | ----------------------------------------------------- |
+| `FHE.randEuint8(4)`                                   | `_startRound`                          | crates that nobody can predict or reroll              |
+| `FHE.randEuint8(16)` + `FHE.lt`                       | `declare` in solo mode                 | the bot's hidden coin                                 |
+| `FHE.gt`, `FHE.and`, `FHE.select`, `FHE.add`          | `_inspect`, `_requestFinal`            | settle a round and the match without decrypting cargo |
+| `FHE.allow`, `FHE.allowThis`                          | every new handle                       | only the smuggler reads the crates                    |
+| User decryption (EIP-712)                             | web client, `@zama-fhe/sdk`            | the player opens their own crates in the browser      |
+| `FHE.makePubliclyDecryptable` + `FHE.checkSignatures` | `_inspect`, `resolveRound`, `finalize` | one signed fact per inspection, verified onchain      |
+
+## Numbers
+
+- Full solo match on Sepolia: 6 rounds and final in 160 s, run log in
+  [docs/runs/sepolia-3.json](docs/runs/sepolia-3.json).
+- Opening your crates (user decryption): about 5 to 6 s. Opening a seal (public decryption): about 4.5 s. Final
+  comparison: about 8.5 s.
+- Heaviest transaction: 444,096 HCU, 2.2% of the 20M per-transaction limit.
+- 28 tests on the FHEVM mock, CI on every push.
+- Balance: fines and bonus were tuned with a counterfactual-regret solver (20,000 iterations) and 10,000 simulated
+  matches. Against the equilibrium, no simple strategy (always honest, always lie, always inspect, never inspect) wins
+  more than 53% of matches. The bot's odds come from the same solver.
+
+## Architecture
+
+```
+browser (Vite, ethers, @zama-fhe/sdk)
+  ├─ declare / customs / resolve  ──>  Manifest.sol on Sepolia
+  ├─ user decrypt (own crates)    ──>  Zama relayer  ──>  KMS
+  └─ public decrypt + signatures  ──>  Zama relayer  ──>  KMS  ──>  resolveRound(proof)
+
+Manifest.sol
+  createGame / joinGame -> _startRound (randEuint8 x4, allow smuggler)
+  declare -> (solo) encrypted coin -> _inspect -> makePubliclyDecryptable(code)
+  customs -> pass: cargo += load under encryption | inspect: _inspect
+  resolveRound(cleartexts, proof) -> checkSignatures -> chips -> next round
+  after round 6: _requestFinal (encrypted totals compared) -> finalize(proof)
+```
+
+## Run it
 
 ```bash
 npm ci
-npx hardhat test
+npx hardhat test            # 28 tests on the FHEVM mock
+cd web && npm ci && npm run dev
 ```
 
-Built from the FHEVM Hardhat template (BSD-3-Clause-Clear, see LICENSE).
+Sepolia: put a test mnemonic in a local file, then `MANIFEST_SECRETS=path ./scripts/sep.sh deploy` and
+`./scripts/sep.sh manifest:solo`. The script never prints the key.
 
-This project is not audited, endorsed or operated by Zama. Use at your own risk.
+## Known limitations
+
+- Stakes in confidential tokens (ERC-7984) are not wired yet. Chips are public points.
+- The bot only plays customs. A bot smuggler is not built.
+- A player's chips can go below zero. The final comparison still works, but it looks odd and the numbers may change
+  after more playtests.
+- Public Sepolia RPCs lag. The client pins reads to the block of its last transaction and retries, so a move can take a
+  few extra seconds.
+- Not audited. Testnet only.
+
+## How this was built
+
+Game design and every decision about what to build are mine (Dima, solo). The code, tests and balance simulation were
+written with Claude, an AI coding agent, and checked by me in the browser and on Sepolia. The simulation is in
+[sim/](sim/).
+
+## License
+
+BSD-3-Clause-Clear, from the FHEVM Hardhat template.
