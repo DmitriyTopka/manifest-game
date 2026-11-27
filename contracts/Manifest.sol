@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {FHE, ebool, euint8, euint16} from "@fhevm/solidity/lib/FHE.sol";
+import {FHE, ebool, euint8, euint16, euint64} from "@fhevm/solidity/lib/FHE.sol";
 import {ZamaEthereumConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
+import {IERC7984} from "@openzeppelin/confidential-contracts/interfaces/IERC7984.sol";
 
 /// @title Manifest: a two-player smuggling game with encrypted cargo
 /// @notice Each round the contract fills four crates with random cargo that only the smuggler can read.
@@ -53,11 +54,16 @@ contract Manifest is ZamaEthereumConfig {
         uint64 deadline;
         address winner;
         bool tie;
+        uint64 stake; // public stake per player in stakeToken units, 0 = friendly match
+        euint64[2] escrow; // what the token actually moved in for each player (0 if the balance was short)
     }
 
     /// @notice Bot inspection threshold k for each declaration D: the bot inspects when rand16 < k.
     /// Taken from the equilibrium solver in sim/balance.py (CFR, 20 000 iterations), rounded to 1/16.
     uint8[13] public botThreshold = [12, 10, 8, 7, 5, 4, 2, 1, 2, 2, 4, 7, 8];
+
+    /// @notice Confidential ERC-7984 token used for duel stakes (cUSDTMock on Sepolia). Zero disables stakes.
+    IERC7984 public immutable stakeToken;
 
     uint256 public gameCount;
     mapping(uint256 gameId => Game game) private _games;
@@ -70,6 +76,8 @@ contract Manifest is ZamaEthereumConfig {
     event RoundResolved(uint256 indexed gameId, uint8 round, uint8 outcome, int32 chips0, int32 chips1);
     event FinalRequested(uint256 indexed gameId, bytes32 handle);
     event GameOver(uint256 indexed gameId, address winner, bool tie, bool byTimeout);
+    event StakeLocked(uint256 indexed gameId, address indexed player, uint64 stake);
+    event StakesSettled(uint256 indexed gameId);
 
     error WrongPhase();
     error NotYourTurn();
@@ -77,15 +85,25 @@ contract Manifest is ZamaEthereumConfig {
     error BadOpponent();
     error NotExpired();
     error UnexpectedCleartext();
+    error StakesDisabled();
+
+    constructor(IERC7984 token) {
+        stakeToken = token;
+    }
 
     // ------------------------------------------------------------------ setup
 
     /// @notice Create a match. Pass address(0) as opponent to play solo against the customs bot.
     function createGame(address opponent, uint64 moveTimeout) external returns (uint256 gameId) {
         if (opponent == msg.sender) revert BadOpponent();
+        gameId = _create(opponent, moveTimeout, 0);
+    }
+
+    function _create(address opponent, uint64 moveTimeout, uint64 stake) private returns (uint256 gameId) {
         gameId = ++gameCount;
         Game storage g = _games[gameId];
         g.players[0] = msg.sender;
+        g.stake = stake;
         g.players[1] = opponent;
         g.vsBot = opponent == address(0);
         g.moveTimeout = moveTimeout == 0 ? 1 days : moveTimeout;
@@ -104,12 +122,35 @@ contract Manifest is ZamaEthereumConfig {
         }
     }
 
-    /// @notice The invited opponent accepts the match.
+    /// @notice Create a duel where both players stake the same amount of the confidential token.
+    /// The caller must first make this contract an operator: stakeToken.setOperator(manifest, until).
+    /// @dev ERC-7984 never reverts on a short balance, it moves 0 instead. So the contract keeps the amount
+    /// that really arrived and pays out from that, under encryption (see _settleStakes).
+    function createStakedGame(address opponent, uint64 moveTimeout, uint64 stake) external returns (uint256 gameId) {
+        if (address(stakeToken) == address(0) || stake == 0) revert StakesDisabled();
+        if (opponent == address(0) || opponent == msg.sender) revert BadOpponent();
+        gameId = _create(opponent, moveTimeout, stake);
+        _lockStake(gameId, _games[gameId], 0);
+    }
+
+    /// @notice The invited opponent accepts the match (and locks the same stake if there is one).
     function joinGame(uint256 gameId) external {
         Game storage g = _games[gameId];
         if (g.phase != Phase.Lobby) revert WrongPhase();
         if (msg.sender != g.players[1]) revert NotYourTurn();
+        if (g.stake > 0) _lockStake(gameId, g, 1);
         _startRound(gameId, g);
+    }
+
+    /// @notice The creator can call off a match nobody joined yet and take the stake back.
+    function cancelGame(uint256 gameId) external {
+        Game storage g = _games[gameId];
+        if (g.phase != Phase.Lobby) revert WrongPhase();
+        if (msg.sender != g.players[0]) revert NotYourTurn();
+        g.phase = Phase.Over;
+        g.tie = true;
+        if (g.stake > 0) _pay(g.players[0], g.escrow[0]);
+        emit GameOver(gameId, address(0), true, false);
     }
 
     // ------------------------------------------------------------------ moves
@@ -189,6 +230,7 @@ contract Manifest is ZamaEthereumConfig {
         } else {
             g.winner = result == RESULT_PLAYER0 ? g.players[0] : g.players[1];
         }
+        _settleStakes(gameId, g);
         emit GameOver(gameId, g.winner, g.tie, false);
     }
 
@@ -205,6 +247,7 @@ contract Manifest is ZamaEthereumConfig {
 
         g.phase = Phase.Over;
         g.winner = g.players[claimant];
+        _settleStakes(gameId, g);
         emit GameOver(gameId, g.winner, false, true);
     }
 
@@ -257,6 +300,12 @@ contract Manifest is ZamaEthereumConfig {
     /// @notice Encrypted cargo a player got through. Only that player can decrypt it.
     function getCargo(uint256 gameId, uint8 index) external view returns (euint16) {
         return _games[gameId].cargo[index];
+    }
+
+    /// @notice Public stake per player and the encrypted escrow handles (each player can decrypt their own).
+    function getStake(uint256 gameId) external view returns (uint64 stake, euint64 escrow0, euint64 escrow1) {
+        Game storage g = _games[gameId];
+        return (g.stake, g.escrow[0], g.escrow[1]);
     }
 
     function getPending(uint256 gameId) external view returns (bytes32) {
@@ -351,6 +400,42 @@ contract Manifest is ZamaEthereumConfig {
         g.pending = FHE.toBytes32(result);
         g.phase = Phase.FinalReveal;
         emit FinalRequested(gameId, g.pending);
+    }
+
+    function _lockStake(uint256 gameId, Game storage g, uint8 i) private {
+        euint64 amount = FHE.asEuint64(g.stake);
+        FHE.allowTransient(amount, address(stakeToken));
+        euint64 got = stakeToken.confidentialTransferFrom(g.players[i], address(this), amount);
+        FHE.allowThis(got);
+        FHE.allow(got, g.players[i]);
+        g.escrow[i] = got;
+        emit StakeLocked(gameId, g.players[i], g.stake);
+    }
+
+    /// @dev Only the matched part of the stakes is at risk: the winner gets their own escrow plus
+    /// min(escrow0, escrow1), the loser gets back whatever they put in above that. A player whose
+    /// transfer moved 0 therefore cannot win the other's stake. A tie refunds both.
+    function _settleStakes(uint256 gameId, Game storage g) private {
+        if (g.stake == 0) return;
+        euint64 e0 = g.escrow[0];
+        euint64 e1 = g.escrow[1];
+        if (g.tie) {
+            _pay(g.players[0], e0);
+            _pay(g.players[1], e1);
+        } else {
+            uint8 w = g.winner == g.players[0] ? 0 : 1;
+            euint64 matched = FHE.min(e0, e1);
+            euint64 ew = w == 0 ? e0 : e1;
+            euint64 el = w == 0 ? e1 : e0;
+            _pay(g.players[w], FHE.add(ew, matched));
+            _pay(g.players[1 - w], FHE.sub(el, matched));
+        }
+        emit StakesSettled(gameId);
+    }
+
+    function _pay(address to, euint64 amount) private {
+        FHE.allowTransient(amount, address(stakeToken));
+        stakeToken.confidentialTransfer(to, amount);
     }
 
     /// @dev Verifies the KMS signatures for the pending handle. The phase changes right after,

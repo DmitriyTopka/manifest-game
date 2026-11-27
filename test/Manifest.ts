@@ -3,7 +3,7 @@ import { time } from "@nomicfoundation/hardhat-network-helpers";
 import { FhevmType } from "@fhevm/hardhat-plugin";
 import { expect } from "chai";
 import { ethers, fhevm } from "hardhat";
-import { Manifest, Manifest__factory } from "../types";
+import { Manifest, Manifest__factory, StakeTokenMock, StakeTokenMock__factory } from "../types";
 
 // Phases, mirrored from the contract enum.
 const Phase = { None: 0, Lobby: 1, Declare: 2, Customs: 3, Reveal: 4, FinalReveal: 5, Over: 6 } as const;
@@ -18,6 +18,8 @@ describe("Manifest", function () {
   let s: Signers;
   let game: Manifest;
   let addr: string;
+  let token: StakeTokenMock;
+  let tokenAddr: string;
 
   before(async function () {
     const all = await ethers.getSigners();
@@ -29,8 +31,11 @@ describe("Manifest", function () {
       console.warn("This test suite runs on the FHEVM mock only");
       this.skip();
     }
+    const tf = (await ethers.getContractFactory("StakeTokenMock")) as StakeTokenMock__factory;
+    token = (await tf.deploy()) as StakeTokenMock;
+    tokenAddr = await token.getAddress();
     const factory = (await ethers.getContractFactory("Manifest")) as Manifest__factory;
-    game = (await factory.deploy()) as Manifest;
+    game = (await factory.deploy(tokenAddr)) as Manifest;
     addr = await game.getAddress();
   });
 
@@ -393,9 +398,129 @@ describe("Manifest", function () {
     });
   });
 
+  // ---------------------------------------------------------------- ERC-7984 stakes
+
+  describe("stakes in a confidential token (ERC-7984)", function () {
+    const STAKE = 100n;
+
+    async function balance(who: HardhatEthersSigner) {
+      const h = await token.confidentialBalanceOf(who.address);
+      if (h === ethers.ZeroHash) return 0n;
+      return await fhevm.userDecryptEuint(FhevmType.euint64, h, tokenAddr, who);
+    }
+
+    async function fund(who: HardhatEthersSigner, amount: bigint) {
+      if (amount > 0n) await (await token.mint(who.address, amount)).wait();
+      const until = (await time.latest()) + 3600;
+      await (await token.connect(who).setOperator(addr, until)).wait();
+    }
+
+    async function newStakedDuel(timeout = 600) {
+      await (await game.connect(s.alice).createStakedGame(s.bob.address, timeout, STAKE)).wait();
+      const id = await game.gameCount();
+      await (await game.connect(s.bob).joinGame(id)).wait();
+      return id;
+    }
+
+    async function escrowOf(id: bigint, i: 0 | 1, who: HardhatEthersSigner) {
+      const st = await game.getStake(id);
+      return await fhevm.userDecryptEuint(FhevmType.euint64, i === 0 ? st.escrow0 : st.escrow1, addr, who);
+    }
+
+    it("both players lock the stake when the duel starts, and each sees only their own escrow", async function () {
+      await fund(s.alice, 500n);
+      await fund(s.bob, 500n);
+      const id = await newStakedDuel();
+      expect((await game.getStake(id)).stake).to.eq(STAKE);
+      expect(await escrowOf(id, 0, s.alice)).to.eq(STAKE);
+      expect(await escrowOf(id, 1, s.bob)).to.eq(STAKE);
+      expect(await balance(s.alice)).to.eq(400n);
+      expect(await balance(s.bob)).to.eq(400n);
+      const st = await game.getStake(id);
+      await expect(fhevm.userDecryptEuint(FhevmType.euint64, st.escrow0, addr, s.bob)).to.be.rejected;
+    });
+
+    it("the winner by timeout takes both stakes", async function () {
+      await fund(s.alice, 500n);
+      await fund(s.bob, 500n);
+      const id = await newStakedDuel(60);
+      await time.increase(61);
+      await (await game.connect(s.bob).claimTimeout(id)).wait();
+      expect(await balance(s.bob)).to.eq(600n);
+      expect(await balance(s.alice)).to.eq(400n);
+    });
+
+    it("a full staked duel pays the verified winner, a tie refunds both", async function () {
+      await fund(s.alice, 500n);
+      await fund(s.bob, 500n);
+      const id = await newStakedDuel();
+      const players = [s.alice, s.bob];
+      for (let r = 0; r < 6; r++) {
+        const si = Number(await game.smugglerIndex(id));
+        const load = await readLoad(id, players[si]);
+        await (await game.connect(players[si]).declare(id, load)).wait();
+        await (await game.connect(players[1 - si]).customs(id, false)).wait();
+      }
+      const result = await finish(id);
+      const a = await balance(s.alice);
+      const b = await balance(s.bob);
+      if (result === 2) {
+        expect([a, b]).to.deep.eq([500n, 500n]);
+      } else if (result === 1) {
+        expect([a, b]).to.deep.eq([600n, 400n]);
+      } else {
+        expect([a, b]).to.deep.eq([400n, 600n]);
+      }
+    });
+
+    it("a player with a short balance locks 0 and cannot win the other's stake", async function () {
+      await fund(s.alice, 500n);
+      await fund(s.bob, 0n); // operator set, but no tokens: ERC-7984 moves 0 instead of reverting
+      const id = await newStakedDuel(60);
+      expect(await escrowOf(id, 1, s.bob)).to.eq(0n);
+      await time.increase(61);
+      await (await game.connect(s.bob).claimTimeout(id)).wait();
+      expect(await balance(s.bob)).to.eq(0n);
+      expect(await balance(s.alice)).to.eq(500n);
+    });
+
+    it("the creator can cancel an unjoined staked duel and get the stake back", async function () {
+      await fund(s.alice, 500n);
+      await (await game.connect(s.alice).createStakedGame(s.bob.address, 0, STAKE)).wait();
+      const id = await game.gameCount();
+      expect(await balance(s.alice)).to.eq(400n);
+      await expect(game.connect(s.bob).cancelGame(id)).to.be.revertedWithCustomError(game, "NotYourTurn");
+      await (await game.connect(s.alice).cancelGame(id)).wait();
+      expect(await balance(s.alice)).to.eq(500n);
+      await expect(game.connect(s.bob).joinGame(id)).to.be.revertedWithCustomError(game, "WrongPhase");
+    });
+
+    it("rejects a zero stake, a bot opponent and a game without a stake token", async function () {
+      await expect(game.connect(s.alice).createStakedGame(s.bob.address, 0, 0)).to.be.revertedWithCustomError(
+        game,
+        "StakesDisabled",
+      );
+      await expect(
+        game.connect(s.alice).createStakedGame(ethers.ZeroAddress, 0, STAKE),
+      ).to.be.revertedWithCustomError(game, "BadOpponent");
+      const factory = (await ethers.getContractFactory("Manifest")) as Manifest__factory;
+      const noStakes = (await factory.deploy(ethers.ZeroAddress)) as Manifest;
+      await expect(
+        noStakes.connect(s.alice).createStakedGame(s.bob.address, 0, STAKE),
+      ).to.be.revertedWithCustomError(noStakes, "StakesDisabled");
+    });
+  });
+
   // ---------------------------------------------------------------- HCU budget
 
   describe("HCU budget (criterion: every move under 50% of the 20M per-tx limit)", function () {
+    async function fund2() {
+      for (const w of [s.alice, s.bob]) {
+        await (await token.mint(w.address, 500n)).wait();
+        await (await token.connect(w).setOperator(addr, (await time.latest()) + 3600)).wait();
+      }
+    }
+
     it("measures create, declare against the bot, human customs and the final", async function () {
       const report: Record<string, number> = {};
       const create = await hcu(game.connect(s.alice).createGame(ethers.ZeroAddress, 0));
@@ -420,6 +545,16 @@ describe("Manifest", function () {
       const last = await reveal(id);
       const fin = await hcu(game.resolveRound(id, last.cleartexts, last.proof));
       report.lastResolveAndFinal = fin.globalHCU;
+
+      await fund2();
+      const create2 = await hcu(game.connect(s.alice).createStakedGame(s.bob.address, 60, 100n));
+      report.createStaked = create2.globalHCU;
+      const sid = await game.gameCount();
+      const join = await hcu(game.connect(s.bob).joinGame(sid));
+      report.joinStaked = join.globalHCU;
+      await time.increase(61);
+      const claim = await hcu(game.connect(s.bob).claimTimeout(sid));
+      report.timeoutPayout = claim.globalHCU;
 
       console.log("      HCU per tx:", JSON.stringify(report));
       for (const v of Object.values(report)) expect(v).to.be.lessThan(HCU_LIMIT / 2);
