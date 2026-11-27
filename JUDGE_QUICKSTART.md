@@ -54,9 +54,12 @@ The tests that matter most for confidentiality and fairness:
 - `an old round's proof is rejected in a later round`
 - `a forged cleartext with a real proof is rejected`
 - `duel: roles alternate, 6 rounds, the final compares hidden totals correctly`
+- `a player with a short balance locks 0 and cannot win the other's stake`
 
 Contract:
 [`0xe6408a6860Ef8E93691ab323276389B01e1f79F7`](https://sepolia.etherscan.io/address/0xe6408a6860Ef8E93691ab323276389B01e1f79F7)
-on Sepolia.
+on Sepolia (solo match 3 and the web client). Staked duels:
+[`0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E`](https://sepolia.etherscan.io/address/0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E),
+full match log in [docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json).
 
 This project is not audited, endorsed or operated by Zama. Use at your own risk.

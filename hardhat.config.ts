@@ -57,6 +57,8 @@ const config: HardhatUserConfig = {
         count: 10,
       },
       chainId: 11155111,
+      // Sepolia base fee is a few wei; hardhat otherwise signs with a 1 gwei fee and the test wallets run dry.
+      gasPrice: 10_000_000,
       url: process.env.SEPOLIA_RPC_URL ?? `https://sepolia.infura.io/v3/${INFURA_API_KEY}`,
     },
   },

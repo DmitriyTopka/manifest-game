@@ -15,12 +15,10 @@ import path from "path";
 task("manifest:duel", "Play a full staked duel between two test accounts")
   .addOptionalParam("address", "Manifest contract address (defaults to hardhat-deploy record)")
   .addOptionalParam("stake", "Stake per player in whole cUSDT", "100")
+  .addOptionalParam("game", "Resume this duel id instead of starting a new one")
   .setAction(async function (args: TaskArguments, hre) {
     const { ethers, deployments, fhevm, network } = hre;
     await fhevm.initializeCLIApi();
-    // ethers v6 defaults to a 1 gwei tip, while the Sepolia base fee is a few wei. A tiny tip keeps the
-    // whole duel within a faucet drip.
-    (ethers.provider as any).getFeeData = async () => new ethers.FeeData(null, 10_000_000n, 1_000_000n);
 
     const address: string = args.address ?? (await deployments.get("Manifest")).address;
     const [alice, bob] = await ethers.getSigners();
@@ -65,9 +63,11 @@ task("manifest:duel", "Play a full staked duel between two test accounts")
     const t0 = Date.now();
     const stamp = () => ((Date.now() - t0) / 1000).toFixed(1);
     let at = 0;
-    const pin = () => ({ blockTag: at });
-    const sent = async (txp: Promise<{ wait: () => Promise<unknown>; hash: string }>) => {
-      const tx = await retry(() => txp, "send", 3);
+    const pin = () => (at ? { blockTag: at } : {});
+    // Gas estimation can land on a node that has not seen our last block yet and revert on a stale phase,
+    // so a failed send is rebuilt from scratch, not re-awaited.
+    const sent = async (make: () => Promise<{ wait: () => Promise<unknown>; hash: string }>) => {
+      const tx = await retry(make, "send", 6, 5000);
       const rc = (await tx.wait()) as { blockNumber: number };
       at = Math.max(at, rc.blockNumber);
       return tx;
@@ -78,104 +78,144 @@ task("manifest:duel", "Play a full staked duel between two test accounts")
       return BigInt(await retry(() => fhevm.userDecryptEuint(FhevmType.euint64, h, tokenAddr, who), "user decrypt"));
     }
     const fmt = (v: bigint) => `${Number(v) / 1e6} cUSDT`;
+    // The log is rewritten after every step, so a crashed run still leaves its tx hashes behind.
+    function save(gameId: bigint, before: bigint[], after?: bigint[], result?: string) {
+      const outDir = path.join(__dirname, "..", "docs", "runs");
+      fs.mkdirSync(outDir, { recursive: true });
+      const file = path.join(outDir, `${network.name}-duel-${gameId}.json`);
+      const data = {
+        network: network.name,
+        contract: address,
+        stakeToken: tokenAddr,
+        gameId: Number(gameId),
+        players: [alice.address, bob.address],
+        stakePerPlayer: fmt(stake),
+        balancesBefore: before.map(fmt),
+        balancesAfter: after ? after.map(fmt) : null,
+        result: result ?? "in progress",
+        totalSeconds: Number(stamp()),
+        log,
+      };
+      fs.writeFileSync(file, JSON.stringify(data, null, 2));
+      if (result) console.log(`saved ${file}`);
+    }
 
     // Gas for the second test account, from the first (Sepolia ETH from a faucet, nothing bought).
     if ((await ethers.provider.getBalance(bob.address)) < ethers.parseEther("0.002")) {
-      const gasTx = await sent(tx[0].sendTransaction({ to: bob.address, value: ethers.parseEther("0.0025") }));
+      const gasTx = await sent(() => tx[0].sendTransaction({ to: bob.address, value: ethers.parseEther("0.0025") }));
       log.push({ step: "gas for player 2", tx: gasTx.hash });
     }
 
-    for (const w of players) {
-      const amount = stake * 2n;
-      const m = await sent((usdt.connect(tx[players.indexOf(w)]) as any).mint(w.address, amount));
-      // The USDT mock behaves like real USDT: approve from one non-zero allowance to another reverts.
-      const allowed: bigint = await retry(() => (usdt as any).allowance(w.address, tokenAddr, pin()), "read");
-      let a = { hash: "allowance already set" };
-      if (allowed < amount) {
-        if (allowed > 0n) await sent((usdt.connect(tx[players.indexOf(w)]) as any).approve(tokenAddr, 0));
-        a = await sent((usdt.connect(tx[players.indexOf(w)]) as any).approve(tokenAddr, amount));
+    const Phase = { Lobby: 1, Declare: 2, Customs: 3, Reveal: 4, FinalReveal: 5, Over: 6 };
+    let gameId: bigint;
+    let before: bigint[];
+    if (!args.game) {
+      for (const w of players) {
+        const amount = stake * 2n;
+        const s = tx[players.indexOf(w)];
+        const m = await sent(() => (usdt.connect(s) as any).mint(w.address, amount));
+        // The USDT mock behaves like real USDT: approve from one non-zero allowance to another reverts.
+        const allowed: bigint = await retry(() => (usdt as any).allowance(w.address, tokenAddr, pin()), "read");
+        let a = { hash: "allowance already set" };
+        if (allowed < amount) {
+          if (allowed > 0n) await sent(() => (usdt.connect(s) as any).approve(tokenAddr, 0));
+          a = await sent(() => (usdt.connect(s) as any).approve(tokenAddr, amount));
+        }
+        const wr = await sent(() => (token.connect(s) as any).wrap(w.address, amount));
+        const op = await sent(() =>
+          (token.connect(s) as any).setOperator(address, Math.floor(Date.now() / 1000) + 86400),
+        );
+        log.push({
+          step: "test tokens",
+          player: w.address,
+          mint: m.hash,
+          approve: a.hash,
+          wrap: wr.hash,
+          setOperator: op.hash,
+        });
       }
-      const wr = await sent((token.connect(tx[players.indexOf(w)]) as any).wrap(w.address, amount));
-      const op = await sent((token.connect(tx[players.indexOf(w)]) as any).setOperator(address, Math.floor(Date.now() / 1000) + 86400));
-      log.push({ step: "test tokens", player: w.address, mint: m.hash, approve: a.hash, wrap: wr.hash, setOperator: op.hash });
+      before = [await balance(alice), await balance(bob)];
+      const createTx = await sent(() => game.connect(tx[0]).createStakedGame(bob.address, 3600, stake));
+      gameId = await retry(() => game.gameCount(pin()), "read");
+      log.push({ step: "createStakedGame", tx: createTx.hash, stake: fmt(stake) });
+    } else {
+      // Resume a match that a crashed run left half-played. Balances before = now + the stake already locked.
+      gameId = BigInt(args.game);
+      const g = await retry(() => game.getGame(gameId), "read");
+      const locked = [stake, Number(g.phase) >= Phase.Declare ? stake : 0n];
+      before = [(await balance(alice)) + locked[0], (await balance(bob)) + locked[1]];
+      log.push({ step: "resumed", gameId: Number(gameId), phase: Number(g.phase), round: Number(g.round) + 1 });
     }
-    const before = [await balance(alice), await balance(bob)];
-    console.log(`[${stamp()}s] balances before: ${fmt(before[0])} / ${fmt(before[1])}`);
+    console.log(`[${stamp()}s] duel ${gameId}; balances before the match: ${fmt(before[0])} / ${fmt(before[1])}`);
+    save(gameId, before);
 
-    const createTx = await sent(game.connect(tx[0]).createStakedGame(bob.address, 3600, stake));
-    const gameId = await retry(() => game.gameCount(pin()), "read");
-    const joinTx = await sent(game.connect(tx[1]).joinGame(gameId));
-    console.log(`[${stamp()}s] duel ${gameId}: created ${createTx.hash}, joined ${joinTx.hash}`);
-    log.push({ step: "createStakedGame", tx: createTx.hash, stake: fmt(stake) }, { step: "joinGame", tx: joinTx.hash });
-
-    for (let round = 0; round < 6; round++) {
-      const si = Number(await retry(() => game.smugglerIndex(gameId, pin()), "read"));
-      const smuggler = players[si];
-      void players[1 - si];
-      const loadHandle = await retry(() => game.getLoad(gameId, pin()), "read");
-      const load = Number(
-        await retry(() => fhevm.userDecryptEuint(FhevmType.euint8, loadHandle, address, smuggler), "user decrypt"),
-      );
-      const declared = load >= 7 && round % 2 === 1 ? load - 3 : load; // player 2 shaves big loads
-      const declTx = await sent(game.connect(tx[si]).declare(gameId, declared));
-      const inspect = declared >= 6; // customs gets suspicious about big declarations
-      const custTx = await sent(game.connect(tx[1 - si]).customs(gameId, inspect));
-      const entry: Record<string, unknown> = {
-        step: "round",
-        round: round + 1,
-        smuggler: si,
-        declared,
-        inspect,
-        declareTx: declTx.hash,
-        customsTx: custTx.hash,
-      };
-      let label = "waved through, nothing revealed";
-      if (inspect) {
+    // Play by phase, so a rerun with --game continues from wherever the chain is.
+    for (;;) {
+      const g = await retry(() => game.getGame(gameId, pin()), "read");
+      const phase = Number(g.phase);
+      if (phase === Phase.Over) break;
+      if (phase === Phase.Lobby) {
+        const joinTx = await sent(() => game.connect(tx[1]).joinGame(gameId));
+        log.push({ step: "joinGame", tx: joinTx.hash });
+        console.log(`[${stamp()}s] joined, tx ${joinTx.hash}`);
+      } else if (phase === Phase.Declare) {
+        const si = Number(await retry(() => game.smugglerIndex(gameId, pin()), "read"));
+        const loadHandle = await retry(() => game.getLoad(gameId, pin()), "read");
+        const load = Number(
+          await retry(() => fhevm.userDecryptEuint(FhevmType.euint8, loadHandle, address, players[si]), "user decrypt"),
+        );
+        const declared = load >= 7 && si === 1 ? load - 3 : load; // player 2 shaves big loads
+        const declTx = await sent(() => game.connect(tx[si]).declare(gameId, declared));
+        log.push({ step: "declare", round: Number(g.round) + 1, smuggler: si, declared, tx: declTx.hash });
+        console.log(`[${stamp()}s] round ${Number(g.round) + 1}: P${si + 1} declares ${declared}`);
+      } else if (phase === Phase.Customs) {
+        const si = Number(await retry(() => game.smugglerIndex(gameId, pin()), "read"));
+        const inspect = Number(g.declared) >= 6; // customs gets suspicious about big declarations
+        const custTx = await sent(() => game.connect(tx[1 - si]).customs(gameId, inspect));
+        log.push({ step: "customs", round: Number(g.round) + 1, inspect, tx: custTx.hash });
+        const after = await retry(() => game.getGame(gameId, pin()), "read");
+        if (!inspect) {
+          log.push({
+            step: "outcome",
+            round: Number(g.round) + 1,
+            outcome: "waved through, nothing revealed",
+            chips: [Number(after.chips0), Number(after.chips1)],
+          });
+        }
+        console.log(
+          `[${stamp()}s]   customs ${inspect ? "inspects" : "waves through"}; chips ${after.chips0}:${after.chips1}`,
+        );
+      } else if (phase === Phase.Reveal) {
         const pending = await retry(() => game.getPending(gameId, pin()), "read");
         const res = await retry(() => fhevm.publicDecrypt([pending]), "public decrypt");
         const outcome = Number(res.clearValues[pending as `0x${string}`]);
-        const rTx = await sent(game.connect(tx[0]).resolveRound(gameId, res.abiEncodedClearValues, res.decryptionProof));
-        label = ["passed", "inspected, honest", "inspected, caught"][outcome];
-        entry.resolveTx = rTx.hash;
+        const rTx = await sent(() =>
+          game.connect(tx[0]).resolveRound(gameId, res.abiEncodedClearValues, res.decryptionProof),
+        );
+        const after = await retry(() => game.getGame(gameId, pin()), "read");
+        const label = ["passed", "inspected, honest", "inspected, caught"][outcome];
+        log.push({
+          step: "outcome",
+          round: Number(g.round) + 1,
+          outcome: label,
+          tx: rTx.hash,
+          chips: [Number(after.chips0), Number(after.chips1)],
+        });
+        console.log(`[${stamp()}s]   ${label}; chips ${after.chips0}:${after.chips1}`);
+      } else if (phase === Phase.FinalReveal) {
+        const finalHandle = await retry(() => game.getPending(gameId, pin()), "read");
+        const fin = await retry(() => fhevm.publicDecrypt([finalHandle]), "final decrypt");
+        const finTx = await sent(() =>
+          game.connect(tx[0]).finalize(gameId, fin.abiEncodedClearValues, fin.decryptionProof),
+        );
+        log.push({ step: "finalize", tx: finTx.hash });
       }
-      const g = await retry(() => game.getGame(gameId, pin()), "read");
-      entry.outcome = label;
-      entry.chips = [Number(g.chips0), Number(g.chips1)];
-      console.log(`[${stamp()}s] round ${round + 1}: P${si + 1} smuggles, declared ${declared}, ${label}; chips ${g.chips0}:${g.chips1}`);
-      log.push(entry);
+      save(gameId, before);
     }
 
-    const finalHandle = await retry(() => game.getPending(gameId, pin()), "read");
-    const fin = await retry(() => fhevm.publicDecrypt([finalHandle]), "final decrypt");
-    const finTx = await sent(game.connect(tx[0]).finalize(gameId, fin.abiEncodedClearValues, fin.decryptionProof));
     const over = await retry(() => game.getGame(gameId, pin()), "read");
     const result = over.tie ? "tie" : over.winner === alice.address ? "player 1 wins" : "player 2 wins";
     const after = [await balance(alice), await balance(bob)];
-    console.log(`[${stamp()}s] final: ${result}, tx ${finTx.hash}; balances after: ${fmt(after[0])} / ${fmt(after[1])}`);
-    log.push({ step: "finalize", tx: finTx.hash, result });
-
-    const outDir = path.join(__dirname, "..", "docs", "runs");
-    fs.mkdirSync(outDir, { recursive: true });
-    const file = path.join(outDir, `${network.name}-duel-${gameId}.json`);
-    fs.writeFileSync(
-      file,
-      JSON.stringify(
-        {
-          network: network.name,
-          contract: address,
-          stakeToken: tokenAddr,
-          gameId: Number(gameId),
-          players: [alice.address, bob.address],
-          stakePerPlayer: fmt(stake),
-          balancesBefore: before.map(fmt),
-          balancesAfter: after.map(fmt),
-          result,
-          totalSeconds: Number(stamp()),
-          log,
-        },
-        null,
-        2,
-      ),
-    );
-    console.log(`saved ${file}`);
+    console.log(`[${stamp()}s] final: ${result}; balances after: ${fmt(after[0])} / ${fmt(after[1])}`);
+    save(gameId, before, after, result);
   });

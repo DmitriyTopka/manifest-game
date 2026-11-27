@@ -75,6 +75,8 @@ cleartext.
 | `FHE.allow`, `FHE.allowThis`                          | every new handle                       | only the smuggler reads the crates                    |
 | User decryption (EIP-712)                             | web client, `@zama-fhe/sdk`            | the player opens their own crates in the browser      |
 | `FHE.makePubliclyDecryptable` + `FHE.checkSignatures` | `_inspect`, `resolveRound`, `finalize` | one signed fact per inspection, verified onchain      |
+| ERC-7984 (`confidentialTransferFrom`, cUSDT mock)     | `createStakedGame`, `joinGame`         | duel stakes whose escrow amounts stay encrypted       |
+| `FHE.min`, `FHE.sub` on `euint64`                     | `_settleStakes`                        | pay out only the matched part of the two escrows      |
 
 ## Numbers
 
@@ -82,8 +84,12 @@ cleartext.
   [docs/runs/sepolia-3.json](docs/runs/sepolia-3.json).
 - Opening your crates (user decryption): about 5 to 6 s. Opening a seal (public decryption): about 4.5 s. Final
   comparison: about 8.5 s.
-- Heaviest transaction: 444,096 HCU, 2.2% of the 20M per-transaction limit.
-- 28 tests on the FHEVM mock, CI on every push.
+- Full staked duel between two players on Sepolia: 6 rounds, 100 cUSDT each, the winner went from 800 to 900 and the
+  loser from 200 to 100. Every event of the match with its tx in
+  [docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json).
+- Heaviest game move: 444,096 HCU, 2.2% of the 20M per-transaction limit. Heaviest transaction overall is the stake
+  payout on a timeout claim: 1,715,064 HCU, 8.6%.
+- 34 tests on the FHEVM mock, CI on every push.
 - Balance: fines and bonus were tuned with a counterfactual-regret solver (20,000 iterations) and 10,000 simulated
   matches. Against the equilibrium, no simple strategy (always honest, always lie, always inspect, never inspect) wins
   more than 53% of matches. The bot's odds come from the same solver.
@@ -108,16 +114,29 @@ Manifest.sol
 
 ```bash
 npm ci
-npx hardhat test            # 28 tests on the FHEVM mock
+npx hardhat test            # 34 tests on the FHEVM mock
 cd web && npm ci && npm run dev
 ```
 
 Sepolia: put a test mnemonic in a local file, then `MANIFEST_SECRETS=path ./scripts/sep.sh deploy` and
-`./scripts/sep.sh manifest:solo`. The script never prints the key.
+`./scripts/sep.sh manifest:solo`. The script never prints the key. A staked duel between accounts 0 and 1 of the same
+seed: `./scripts/sep.sh manifest:duel --stake 100` (it mints test USDT, wraps it into cUSDT and plays; after a network
+error, rerun with `--game <id>` to continue the same match).
+
+## Stakes
+
+A duel can carry a stake in the confidential cUSDT mock from Zama's testnet token registry. Each player makes the game
+contract an ERC-7984 operator, and the stake is pulled when the duel is created and joined.
+
+An ERC-7984 transfer does not revert on a short balance, it moves 0. So the contract keeps the encrypted amount that
+actually arrived for each player and pays out from that: the winner gets their own escrow plus `min(escrow0, escrow1)`,
+the loser gets back whatever they put in above that. A player who locked nothing cannot win the other's stake. A tie
+refunds both, and the creator can cancel a duel nobody joined.
 
 ## Known limitations
 
-- Stakes in confidential tokens (ERC-7984) are not wired yet. Chips are public points.
+- Stakes run in the contract and from the command line, but the web client has no stake buttons yet. The stake amount
+  itself is public, only the escrow balances are encrypted.
 - The bot only plays customs. A bot smuggler is not built.
 - A player's chips can go below zero. The final comparison still works, but it looks odd and the numbers may change
   after more playtests.
