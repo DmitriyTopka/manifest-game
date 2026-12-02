@@ -3,7 +3,7 @@
 **0 cargo values made public in a full 6-round match on Sepolia**
 ([match 3, final tx](https://sepolia.etherscan.io/tx/0xd7ddf1285fd2877616ca583ff24233f6c5a66c3489630f4d075ba22d60ba7abd)).
 
-Play: _link added at submission_ · Verify a finished match without a wallet: `/?replay=3` · Judges:
+Play: _link added at submission_ · Verify a finished match without a wallet: `/?replay=3&v1` · Judges:
 [JUDGE_QUICKSTART.md](JUDGE_QUICKSTART.md)
 
 > This project is not audited, endorsed or operated by Zama. Use at your own risk.
@@ -133,10 +133,15 @@ actually arrived for each player and pays out from that: the winner gets their o
 the loser gets back whatever they put in above that. A player who locked nothing cannot win the other's stake. A tie
 refunds both, and the creator can cancel a duel nobody joined.
 
+In the web client: "Get 200 test cUSDT" mints the public USDT mock, approves (resetting a non-zero allowance to 0 first,
+as real USDT requires) and wraps it. Before a staked challenge or join, the client decrypts the player's own balance and
+refuses a stake the player cannot cover, so nobody locks 0 by accident, then grants the operator role for 7 days. A
+waiting creator can call the duel off and get the stake back, and if a player misses the move deadline, the opponent can
+claim the match with both stakes.
+
 ## Known limitations
 
-- Stakes run in the contract and from the command line, but the web client has no stake buttons yet. The stake amount
-  itself is public, only the escrow balances are encrypted.
+- The stake amount itself is public, only the escrow balances are encrypted.
 - The bot only plays customs. A bot smuggler is not built.
 - A player's chips can go below zero. The final comparison still works, but it looks odd and the numbers may change
   after more playtests.

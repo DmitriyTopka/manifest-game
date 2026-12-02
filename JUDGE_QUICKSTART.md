@@ -4,7 +4,7 @@ Everything below works on Sepolia. Steps 1 and 2 need no wallet.
 
 ## 1. See a finished match (1 minute, no wallet)
 
-Open the demo site at `/?replay=3`.
+Open the demo site at `/?replay=3&v1` (`&v1` selects the first deployment, where that match was played).
 
 You will see a 6-round match against the customs bot, rebuilt from contract events. Three numbers on top:
 
@@ -58,7 +58,7 @@ The tests that matter most for confidentiality and fairness:
 
 Contract:
 [`0xe6408a6860Ef8E93691ab323276389B01e1f79F7`](https://sepolia.etherscan.io/address/0xe6408a6860Ef8E93691ab323276389B01e1f79F7)
-on Sepolia (solo match 3 and the web client). Staked duels:
+on Sepolia (solo match 3, opened with `&v1`). Current contract with staked duels, also used by the web client:
 [`0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E`](https://sepolia.etherscan.io/address/0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E),
 full match log in [docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json).
 

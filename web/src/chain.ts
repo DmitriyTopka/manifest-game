@@ -5,15 +5,44 @@ import { web } from "@zama-fhe/sdk/web";
 import { sepolia } from "@zama-fhe/sdk/chains";
 import abi from "./abi.json";
 
-export const CONTRACT = (import.meta.env.VITE_MANIFEST_ADDRESS ??
-  "0xe6408a6860Ef8E93691ab323276389B01e1f79F7") as `0x${string}`;
-export const DEPLOY_BLOCK = Number(import.meta.env.VITE_DEPLOY_BLOCK ?? 12167407);
+// `?v1` opens the first deployment (solo matches only, no stakes), so links to matches played there keep working.
+const V1 = new URLSearchParams(location.search).has("v1");
+export const CONTRACT = (
+  V1
+    ? "0xe6408a6860Ef8E93691ab323276389B01e1f79F7"
+    : (import.meta.env.VITE_MANIFEST_ADDRESS ?? "0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E")
+) as `0x${string}`;
+export const DEPLOY_BLOCK = V1 ? 12167407 : Number(import.meta.env.VITE_DEPLOY_BLOCK ?? 12215368);
+/** Query suffix that keeps the chosen deployment when the page links to itself. */
+export const V = V1 ? "&v1" : "";
 export const RPC_URL = import.meta.env.VITE_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com";
 export const EXPLORER = "https://sepolia.etherscan.io";
 const SEPOLIA_HEX = "0xaa36a7";
 
 export const reader = new JsonRpcProvider(RPC_URL, 11155111, { staticNetwork: true });
 export const readGame = new Contract(CONTRACT, abi, reader);
+
+// Stakes are paid in a confidential ERC-7984 token. On Sepolia it is Zama's cUSDT mock, a wrapper around a USDT mock
+// whose mint is public, so test tokens cost nothing but gas.
+const TOKEN_ABI = [
+  "function underlying() view returns (address)",
+  "function decimals() view returns (uint8)",
+  "function wrap(address to, uint256 amount) returns (bytes32)",
+  "function setOperator(address operator, uint48 until)",
+  "function isOperator(address holder, address spender) view returns (bool)",
+  "function confidentialBalanceOf(address) view returns (bytes32)",
+];
+const USDT_ABI = [
+  "function mint(address to, uint256 amount)",
+  "function approve(address spender, uint256 amount) returns (bool)",
+  "function allowance(address owner, address spender) view returns (uint256)",
+];
+export const UNIT = 1_000_000n; // cUSDT has 6 decimals
+let tokenAddr: string | null = null;
+export async function stakeToken() {
+  tokenAddr ??= (await retry(() => readGame.stakeToken())) as string;
+  return tokenAddr;
+}
 
 declare global {
   interface Window {
@@ -78,6 +107,20 @@ export function writeGame() {
   return new Contract(CONTRACT, abi, signer);
 }
 
+export async function tokens() {
+  if (!signer) throw new Error("Wallet not connected");
+  const t = await stakeToken();
+  const read = new Contract(t, TOKEN_ABI, reader);
+  const usdtAddr = (await retry(() => read.underlying())) as string;
+  return {
+    address: t,
+    read,
+    write: new Contract(t, TOKEN_ABI, signer),
+    usdtRead: new Contract(usdtAddr, USDT_ABI, reader),
+    usdtWrite: new Contract(usdtAddr, USDT_ABI, signer),
+  };
+}
+
 /** Sends a transaction and pins later reads to its block. */
 export async function send(call: Promise<{ wait: () => Promise<unknown>; hash: string }>) {
   const tx = await call;
@@ -86,12 +129,29 @@ export async function send(call: Promise<{ wait: () => Promise<unknown>; hash: s
   return tx.hash;
 }
 
+/**
+ * Like send(), but rebuilds the transaction if gas estimation fails. Right after our own transaction a load-balanced
+ * RPC can estimate on a node that has not seen it yet (an approve, an operator grant) and revert on stale state.
+ * A rejection in the wallet is never retried.
+ */
+export async function sendFresh(make: () => Promise<{ wait: () => Promise<unknown>; hash: string }>, tries = 6) {
+  for (let i = 1; ; i++) {
+    try {
+      return await send(make());
+    } catch (e) {
+      const code = (e as { code?: unknown })?.code;
+      if (i >= tries || code === "ACTION_REJECTED" || code === 4001) throw e;
+      await new Promise((r) => setTimeout(r, 4000));
+    }
+  }
+}
+
 /** Decrypts handles the connected player is allowed to read (asks for one signature per session). */
-export async function decryptMine(handles: string[]): Promise<Record<string, bigint>> {
+export async function decryptMine(handles: string[], contract: string = CONTRACT): Promise<Record<string, bigint>> {
   if (!sdk) throw new Error("Wallet not connected");
   const res = await retry(() =>
     sdk!.decryption.decryptValues(
-      handles.map((h) => ({ encryptedValue: h as `0x${string}`, contractAddress: CONTRACT })),
+      handles.map((h) => ({ encryptedValue: h as `0x${string}`, contractAddress: contract as `0x${string}` })),
     ),
   );
   const out: Record<string, bigint> = {};

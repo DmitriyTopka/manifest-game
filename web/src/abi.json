@@ -1,5 +1,16 @@
 [
   {
+    "inputs": [
+      {
+        "internalType": "contract IERC7984",
+        "name": "token",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "constructor"
+  },
+  {
     "inputs": [],
     "name": "BadDeclaration",
     "type": "error"
@@ -22,6 +33,11 @@
   {
     "inputs": [],
     "name": "NotYourTurn",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "StakesDisabled",
     "type": "error"
   },
   {
@@ -277,6 +293,44 @@
     "type": "event"
   },
   {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint256",
+        "name": "gameId",
+        "type": "uint256"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "player",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "stake",
+        "type": "uint64"
+      }
+    ],
+    "name": "StakeLocked",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint256",
+        "name": "gameId",
+        "type": "uint256"
+      }
+    ],
+    "name": "StakesSettled",
+    "type": "event"
+  },
+  {
     "inputs": [],
     "name": "FINE",
     "outputs": [
@@ -446,6 +500,19 @@
         "type": "uint256"
       }
     ],
+    "name": "cancelGame",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "gameId",
+        "type": "uint256"
+      }
+    ],
     "name": "claimTimeout",
     "outputs": [],
     "stateMutability": "nonpayable",
@@ -478,6 +545,35 @@
       }
     ],
     "name": "createGame",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "gameId",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "opponent",
+        "type": "address"
+      },
+      {
+        "internalType": "uint64",
+        "name": "moveTimeout",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "stake",
+        "type": "uint64"
+      }
+    ],
+    "name": "createStakedGame",
     "outputs": [
       {
         "internalType": "uint256",
@@ -718,6 +814,35 @@
         "type": "uint256"
       }
     ],
+    "name": "getStake",
+    "outputs": [
+      {
+        "internalType": "uint64",
+        "name": "stake",
+        "type": "uint64"
+      },
+      {
+        "internalType": "euint64",
+        "name": "escrow0",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "euint64",
+        "name": "escrow1",
+        "type": "bytes32"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "gameId",
+        "type": "uint256"
+      }
+    ],
     "name": "joinGame",
     "outputs": [],
     "stateMutability": "nonpayable",
@@ -760,6 +885,19 @@
         "internalType": "uint8",
         "name": "s",
         "type": "uint8"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "stakeToken",
+    "outputs": [
+      {
+        "internalType": "contract IERC7984",
+        "name": "",
+        "type": "address"
       }
     ],
     "stateMutability": "view",

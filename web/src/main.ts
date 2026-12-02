@@ -11,8 +11,12 @@ import {
   readGame,
   retry,
   send,
+  sendFresh,
   short,
+  tokens,
   txLink,
+  UNIT,
+  V,
   writeGame,
 } from "./chain";
 import { OUTCOME_LABEL, loadMatch, type MatchRecord } from "./events";
@@ -48,6 +52,56 @@ async function ensureWallet() {
   return me;
 }
 
+// ---------------------------------------------------------------- stakes (confidential cUSDT)
+
+const fmtC = (v: bigint) => (Number(v) / Number(UNIT)).toLocaleString("en-US", { maximumFractionDigits: 2 });
+const TEST_TOKENS = 200n * UNIT;
+
+/** Decrypts the connected wallet's cUSDT balance. Only this wallet can read it. */
+async function myBalance(): Promise<bigint> {
+  const t = await tokens();
+  const h: string = await retry(() => t.read.confidentialBalanceOf(me!, pin()));
+  if (/^0x0+$/.test(h)) return 0n; // never held any
+  const v = await decryptMine([h], t.address);
+  return v[h];
+}
+
+/** Free test tokens: mint the USDT mock, approve, wrap into confidential cUSDT. Costs only Sepolia gas. */
+async function getTestTokens(say: (t: string) => void) {
+  const t = await tokens();
+  say("1/3 Minting test USDT…");
+  await sendFresh(() => t.usdtWrite.mint(me!, TEST_TOKENS));
+  const allowed: bigint = await retry(() => t.usdtRead.allowance(me!, t.address, pin()));
+  if (allowed < TEST_TOKENS) {
+    // The mock behaves like real USDT: changing one non-zero allowance to another reverts, so reset to 0 first.
+    if (allowed > 0n) {
+      say("2/3 Resetting the old allowance…");
+      await sendFresh(() => t.usdtWrite.approve(t.address, 0));
+    }
+    say("2/3 Approving…");
+    await sendFresh(() => t.usdtWrite.approve(t.address, TEST_TOKENS));
+  }
+  say("3/3 Wrapping into confidential cUSDT…");
+  await sendFresh(() => t.write.wrap(me!, TEST_TOKENS));
+}
+
+/**
+ * ERC-7984 does not revert on a short balance, it moves 0. The contract handles that safely (you just cannot win
+ * the other stake), but a player should never lock 0 by accident, so the balance is checked here first.
+ */
+async function readyToStake(stake: bigint, say: (t: string) => void) {
+  const t = await tokens();
+  say("Checking your cUSDT (sign once, nothing onchain)…");
+  const bal = await myBalance();
+  if (bal < stake)
+    throw new Error(`You have ${fmtC(bal)} cUSDT and the stake is ${fmtC(stake)}. Get test cUSDT first (free).`);
+  const ok: boolean = await retry(() => t.read.isOperator(me!, CONTRACT, pin()));
+  if (!ok) {
+    say("Allowing the game contract to lock your stake…");
+    await sendFresh(() => t.write.setOperator(CONTRACT, Math.floor(Date.now() / 1000) + 7 * 86400));
+  }
+}
+
 walletBtn.addEventListener("click", async () => {
   try {
     await ensureWallet();
@@ -75,6 +129,9 @@ function home() {
           <p class="muted small">Roles swap every round. Each move has a deadline, so a match can be played over a day.</p>
           <label for="opp">Friend's wallet address</label>
           <input id="opp" type="text" placeholder="0x…" autocomplete="off" />
+          <label for="stake" style="margin-top:10px">Stake in test cUSDT, each (0 = just for fun)</label>
+          <input id="stake" type="text" inputmode="decimal" value="0" autocomplete="off" aria-describedby="stakeHint" />
+          <p id="stakeHint" class="muted small">The winner takes both stakes, a draw refunds them. Amounts stay encrypted onchain.</p>
           <div class="row" style="margin-top:12px"><button id="duel" type="button" class="ghost">Send challenge</button></div>
         </div>
         <div class="card">
@@ -85,6 +142,16 @@ function home() {
           <div class="row" style="margin-top:12px">
             <button id="open" type="button" class="ghost">Play</button>
             <button id="watch" type="button" class="ghost">Watch without a wallet</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Test cUSDT for stakes</h3>
+          <p class="muted small">A confidential ERC-7984 token on Sepolia. Your balance is encrypted, only your wallet can read it.
+          Test tokens are free, you pay only Sepolia gas.</p>
+          <p class="small" id="balOut" aria-live="polite"></p>
+          <div class="row" style="margin-top:12px">
+            <button id="bal" type="button" class="ghost">Show my balance</button>
+            <button id="faucet" type="button" class="ghost">Get 200 test cUSDT</button>
           </div>
         </div>
         <div class="card">
@@ -102,25 +169,65 @@ function home() {
   document.getElementById("duel")!.addEventListener("click", (ev) => {
     const v = (document.getElementById("opp") as HTMLInputElement).value.trim();
     if (!isAddress(v)) return showError(new Error("That does not look like a wallet address."));
-    newGame(v, ev.currentTarget as HTMLButtonElement);
+    const raw = (document.getElementById("stake") as HTMLInputElement).value.trim() || "0";
+    if (!/^\d+(\.\d{1,6})?$/.test(raw)) return showError(new Error("Stake must be a number, e.g. 50."));
+    const [w, f = ""] = raw.split(".");
+    const stake = BigInt(w) * UNIT + BigInt(f.padEnd(6, "0"));
+    newGame(v, ev.currentTarget as HTMLButtonElement, stake);
   });
+  const balOut = document.getElementById("balOut")!;
+  const homeRun = async (b: HTMLButtonElement, fn: () => Promise<void>) => {
+    const old = b.textContent;
+    b.disabled = true;
+    try {
+      await ensureWallet();
+      await fn();
+    } catch (e) {
+      showError(e, balOut.parentElement!);
+    } finally {
+      b.disabled = false;
+      b.textContent = old;
+    }
+  };
+  const balBtn = document.getElementById("bal") as HTMLButtonElement;
+  balBtn.addEventListener("click", () =>
+    homeRun(balBtn, async () => {
+      balBtn.textContent = "Decrypting…";
+      balOut.textContent = `Your balance: ${fmtC(await myBalance())} cUSDT (decrypted only in this browser)`;
+    }),
+  );
+  const faucetBtn = document.getElementById("faucet") as HTMLButtonElement;
+  faucetBtn.addEventListener("click", () =>
+    homeRun(faucetBtn, async () => {
+      await getTestTokens((t) => (faucetBtn.textContent = t));
+      balOut.textContent = "200 test cUSDT added. Press “Show my balance” to check.";
+    }),
+  );
   const gid = () => Number((document.getElementById("gid") as HTMLInputElement).value.trim());
-  document.getElementById("open")!.addEventListener("click", () => gid() > 0 && (location.search = `?game=${gid()}`));
+  document
+    .getElementById("open")!
+    .addEventListener("click", () => gid() > 0 && (location.search = `?game=${gid()}${V}`));
   document
     .getElementById("watch")!
-    .addEventListener("click", () => gid() > 0 && (location.search = `?replay=${gid()}`));
+    .addEventListener("click", () => gid() > 0 && (location.search = `?replay=${gid()}${V}`));
 }
 
-async function newGame(opponent: string, btn: HTMLButtonElement) {
+async function newGame(opponent: string, btn: HTMLButtonElement, stake = 0n) {
   try {
     btn.disabled = true;
     btn.textContent = "Waiting for your wallet…";
     await ensureWallet();
     const c = writeGame();
-    btn.textContent = "Loading the first ship…";
-    await send(c.createGame(opponent, opponent === ZeroAddress ? 0 : 86400));
+    if (stake > 0n) {
+      await readyToStake(stake, (t) => (btn.textContent = t));
+      btn.textContent = `Locking ${fmtC(stake)} cUSDT and sending the challenge…`;
+      await sendFresh(() => c.createStakedGame(opponent, 86400, stake));
+    } else {
+      btn.textContent = "Loading the first ship…";
+      await send(c.createGame(opponent, opponent === ZeroAddress ? 0 : 86400));
+    }
     const id = await retry(() => readGame.gameCount(pin()));
-    location.search = `?game=${id}`;
+    location.search = `?game=${id}${V}`;
   } catch (e) {
     btn.disabled = false;
     btn.textContent = "Try again";
@@ -141,6 +248,8 @@ function how() {
         <li>Waved through: the cargo is added to the smuggler's hidden score. It is never revealed.</li>
         <li>Inspected and honest: customs pays 4 chips for the delay. Inspected and lying: the cargo is confiscated and the smuggler pays a 6-chip fine.</li>
         <li>After 6 rounds, chips plus hidden cargo decide the winner. The totals are compared under encryption, so only the winner is published.</li>
+        <li>In a duel you can both stake test cUSDT, a confidential ERC-7984 token. The winner takes both stakes, a draw refunds them,
+        and a player who runs out the clock loses the match and the stake.</li>
       </ol>
       <p class="muted">Why it needs encryption: if the crates were public, customs would inspect only liars and the bluff would disappear.
       Commit-reveal does not help either, because it always ends with a reveal. Here a ship that passes is never opened.</p>
@@ -164,11 +273,19 @@ type GameView = {
   deadline: number;
   winner: string;
   tie: boolean;
+  stake: bigint;
 };
 
+async function readStake(id: number): Promise<bigint> {
+  if (V) return 0n; // the first deployment has no getStake()
+  const r = await retry(() => readGame.getStake(id, pin()));
+  return BigInt(r[0]);
+}
+
 async function readState(id: number): Promise<GameView> {
-  const g = await retry(() => readGame.getGame(id, pin()));
+  const [g, stake] = await Promise.all([retry(() => readGame.getGame(id, pin())), readStake(id)]);
   return {
+    stake,
     player0: g.player0,
     player1: g.player1,
     vsBot: g.vsBot,
@@ -216,7 +333,18 @@ async function drawGame(id: number) {
         : -1
     : -1;
   // Re-render only when something visible changed, so a half-moved slider is never reset under the player's finger.
-  const sig = JSON.stringify([s.phase, s.round, s.chips0, s.chips1, s.declared, s.winner, myIdx, crateCache.size]);
+  const expired = s.deadline > 0 && Date.now() / 1000 > s.deadline;
+  const sig = JSON.stringify([
+    s.phase,
+    s.round,
+    s.chips0,
+    s.chips1,
+    s.declared,
+    s.winner,
+    myIdx,
+    crateCache.size,
+    expired,
+  ]);
   if (sig === lastSig) return;
   lastSig = sig;
   const smugglerIdx = s.vsBot ? 0 : s.round % 2;
@@ -231,12 +359,28 @@ async function drawGame(id: number) {
 
   let paper = "";
   let action = "";
+  const stakeLine =
+    s.stake > 0n ? `<div class="line"><span>Stake, each player</span><span>${fmtC(s.stake)} cUSDT</span></div>` : "";
+  // In a duel the player who has to move loses the match (and the stake) if the deadline passes.
+  const moving = s.phase === PHASE.Declare ? smugglerIdx : 1 - smugglerIdx;
+  const clock =
+    !s.vsBot && (s.phase === PHASE.Declare || s.phase === PHASE.Customs) && s.deadline > 0
+      ? expired
+        ? myIdx !== -1 && myIdx !== moving
+          ? `<p class="hint">Your opponent ran out of time.</p><button id="claim" type="button" class="ghost">Claim the match${s.stake > 0n ? " and both stakes" : ""}</button>`
+          : `<p class="hint">The move deadline has passed.</p>`
+        : `<p class="hint">Move deadline: ${new Date(s.deadline * 1000).toLocaleString()}</p>`
+      : "";
 
   if (s.phase === PHASE.Lobby) {
-    paper = `<h2>Waiting at the dock</h2><p class="meta">Match ${id}. ${names[1]} has to accept.</p>`;
-    if (myIdx === 1) action = `<button id="join" type="button">Accept the challenge</button>`;
+    paper = `<h2>Waiting at the dock</h2><p class="meta">Match ${id}. ${myIdx === 1 ? "You have" : `${names[1]} has`} to accept.</p>${stakeLine}`;
+    if (myIdx === 1)
+      action = `<button id="join" type="button">Accept the challenge${s.stake > 0n ? ` and lock ${fmtC(s.stake)} cUSDT` : ""}</button>
+        ${s.stake > 0n ? `<p class="hint">Need test cUSDT? <a href="./">Get them free on the home page</a>.</p>` : ""}`;
+    if (myIdx === 0)
+      action = `<button id="cancel" type="button" class="ghost">Call off the match${s.stake > 0n ? " and take my stake back" : ""}</button>`;
   } else if (s.phase === PHASE.Declare) {
-    paper = `<h2>Manifest, round ${s.round + 1} of 6</h2><p class="meta">Smuggler: ${names[smugglerIdx]}</p>`;
+    paper = `<h2>Manifest, round ${s.round + 1} of 6</h2><p class="meta">Smuggler: ${names[smugglerIdx]}</p>${stakeLine}`;
     if (iSmuggle) {
       const handles: string[] = [...(await retry(() => readGame.getCrates(id, pin())))];
       const key = handles.join();
@@ -268,6 +412,7 @@ async function drawGame(id: number) {
     }
   } else if (s.phase === PHASE.Customs) {
     paper = `<h2>Manifest, round ${s.round + 1} of 6</h2>
+      ${stakeLine}
       <div class="line"><span>Declared cargo</span><span>${s.declared}</span></div>
       <div class="line"><span>Duty paid to customs</span><span>${s.declared}</span></div>`;
     if (iCustoms) {
@@ -287,13 +432,18 @@ async function drawGame(id: number) {
   } else if (s.phase === PHASE.Over) {
     const won = !s.tie && me && s.winner.toLowerCase() === me.toLowerCase();
     const winnerName = s.winner === ZeroAddress ? "Customs bot" : short(s.winner);
-    paper = `<h2>${s.tie ? "A draw" : won ? "You win the match" : myIdx === -1 ? `${winnerName} wins` : "Customs keeps the harbour"}</h2>
+    // A match the creator called off before anyone joined also ends as a tie, with no round played.
+    const calledOff = s.tie && match.rounds.length === 0;
+    paper = `<h2>${calledOff ? "Called off" : s.tie ? "A draw" : won ? "You win the match" : myIdx === -1 ? `${winnerName} wins` : "Customs keeps the harbour"}</h2>
       <p class="meta">Match ${id} is closed.</p>
       <div class="line"><span>Chips</span><span>${s.chips0} : ${s.chips1}</span></div>
-      <div class="line"><span>Cargo values ever made public</span><span>0</span></div>`;
-    if (myIdx !== -1)
+      <div class="line"><span>Cargo values ever made public</span><span>0</span></div>
+      ${s.stake > 0n ? `<div class="line"><span>Stakes</span><span>${calledOff ? "returned to the creator" : s.tie ? "refunded" : `${fmtC(s.stake * 2n)} cUSDT to the winner`}</span></div>` : ""}`;
+    if (myIdx !== -1 && !calledOff)
       action = `<button id="myCargo" type="button" class="ghost">Show my hidden cargo (only to me)</button>`;
-    action += ` <a class="btn ghost" href="./?replay=${id}">Verify this match</a>`;
+    if (myIdx !== -1 && s.stake > 0n)
+      action += ` <button id="myBal" type="button" class="ghost">Show my cUSDT balance</button>`;
+    action += ` <a class="btn ghost" href="./?replay=${id}${V}">Verify this match</a>`;
   }
 
   const stamp =
@@ -305,7 +455,7 @@ async function drawGame(id: number) {
 
   render(`
     <div class="desk">
-      <section class="manifest">${showStamp ? stamp : ""}${paper}<div id="act">${action}</div></section>
+      <section class="manifest">${showStamp ? stamp : ""}${paper}<div id="act">${action}${clock}</div></section>
       <aside class="side">
         <div class="card">
           <div class="score">
@@ -317,7 +467,7 @@ async function drawGame(id: number) {
         <div class="card">
           <h3 style="margin-top:0">Log</h3>
           <ul class="log">${logRows(match, names)}</ul>
-          <p class="small" style="margin-bottom:0"><a href="./?replay=${id}">Verify every round</a> · <a href="${EXPLORER}/address/${CONTRACT}" target="_blank" rel="noopener">Contract</a></p>
+          <p class="small" style="margin-bottom:0"><a href="./?replay=${id}${V}">Verify every round</a> · <a href="${EXPLORER}/address/${CONTRACT}" target="_blank" rel="noopener">Contract</a></p>
         </div>
       </aside>
     </div>`);
@@ -361,7 +511,21 @@ function wire(id: number, s: GameView, myIdx: number) {
     b?.addEventListener("click", () => run(b, label, fn));
   };
 
-  on("join", "Accepting…", () => send(writeGame().joinGame(id)));
+  on("join", "Accepting…", async () => {
+    const b = document.getElementById("join") as HTMLButtonElement;
+    if (s.stake > 0n) await readyToStake(s.stake, (t) => (b.textContent = t));
+    b.textContent = s.stake > 0n ? `Locking ${fmtC(s.stake)} cUSDT…` : "Accepting…";
+    await sendFresh(() => writeGame().joinGame(id));
+  });
+  on("cancel", "Calling off…", () => sendFresh(() => writeGame().cancelGame(id)));
+  on("claim", "Claiming…", () => sendFresh(() => writeGame().claimTimeout(id)));
+  on("myBal", "Decrypting…", async () => {
+    const v = await myBalance();
+    act.insertAdjacentHTML(
+      "beforeend",
+      `<p class="hint">Your cUSDT balance: ${fmtC(v)}. Decrypted only in this browser.</p>`,
+    );
+  });
   on("peek", "Decrypting your crates…", async () => {
     const handles: string[] = [...(await retry(() => readGame.getCrates(id, pin())))];
     const vals = await decryptMine(handles);

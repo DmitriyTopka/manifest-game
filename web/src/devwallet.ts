@@ -7,7 +7,9 @@ import { HDNodeWallet, JsonRpcProvider } from "ethers";
 
 export function installDevWallet(mnemonic: string, rpc: string) {
   const provider = new JsonRpcProvider(rpc, 11155111, { staticNetwork: true });
-  const wallet = HDNodeWallet.fromPhrase(mnemonic).connect(provider);
+  // `?dev=1` picks the second account of the test seed, so a duel can be tested in two tabs.
+  const idx = Number(new URLSearchParams(location.search).get("dev") ?? 0);
+  const wallet = HDNodeWallet.fromPhrase(mnemonic, undefined, `m/44'/60'/0'/0/${idx}`).connect(provider);
   const request = async ({ method, params = [] }: { method: string; params?: unknown[] }) => {
     switch (method) {
       case "eth_requestAccounts":
@@ -21,7 +23,14 @@ export function installDevWallet(mnemonic: string, rpc: string) {
         return null;
       case "eth_sendTransaction": {
         const t = params[0] as Record<string, string>;
-        const tx = await wallet.sendTransaction({ to: t.to, data: t.data, value: t.value ?? 0 });
+        // Sepolia's base fee is a few wei; ethers' default 1 gwei tip would burn the test ETH 1000x faster.
+        const tx = await wallet.sendTransaction({
+          to: t.to,
+          data: t.data,
+          value: t.value ?? 0,
+          maxFeePerGas: 100_000_000n,
+          maxPriorityFeePerGas: 1_000_000n,
+        });
         return tx.hash;
       }
       case "eth_signTypedData_v4": {
