@@ -14,6 +14,17 @@ If they wave you through, nobody ever learns what you carried. Not your opponent
 You can play a friend over a day, one move at a time, or play solo against a customs bot whose decisions are themselves
 computed under encryption.
 
+## The six judging criteria, with something to check for each
+
+| Criterion              | The number                                                                                        | Check it here                                                                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gameplay and UX        | no simple strategy wins more than 53% of 10,000 simulated matches; a solo match takes 160 s       | [sim/README.md](sim/README.md), `python3 sim/balance.py`; [docs/runs/sepolia-3.json](docs/runs/sepolia-3.json)                                                                            |
+| Confidentiality design | 0 cargo values made public in a full match; a passed ship is never opened                         | [What is encrypted](#what-is-encrypted-and-what-is-public), `/?replay=3&v1`                                                                                                               |
+| Fairness               | crates drawn with `FHE.randEuint8(4)` in the tx that starts the round; every outcome re-checkable | [Check a round yourself](#fairness-check-a-round-yourself), **Verify** button on the replay page                                                                                          |
+| Functionality          | 2 full matches on Sepolia: solo match 3 and a staked duel, 100 cUSDT each, 800 -> 900             | [final tx of match 3](https://sepolia.etherscan.io/tx/0xd7ddf1285fd2877616ca583ff24233f6c5a66c3489630f4d075ba22d60ba7abd), [docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json) |
+| Demo quality           | 3-minute video, the author on camera, a full round played live                                    | _video link added at submission_                                                                                                                                                          |
+| Code quality           | 34 tests, CI on every push; heaviest game move 2.2% of the HCU limit                              | [test/Manifest.ts](test/Manifest.ts), `npm test`; [Numbers](#numbers)                                                                                                                     |
+
 ## What breaks if the state were public
 
 If the crates were readable, customs would inspect only the liars and wave everyone else through. Lying would never pay,
