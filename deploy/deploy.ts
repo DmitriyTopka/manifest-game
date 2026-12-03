@@ -23,7 +23,9 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
     args: [stakeToken],
     log: true,
     // Sepolia base fee is a few wei; the default estimate reserves far more test ETH than the deploy uses.
-    ...(hre.network.name === "sepolia" ? { maxFeePerGas: "100000000", maxPriorityFeePerGas: "1000000", gasLimit: 24_000_000 } : {}),
+    ...(hre.network.name === "sepolia"
+      ? { maxFeePerGas: "100000000", maxPriorityFeePerGas: "1000000", gasLimit: 24_000_000 }
+      : {}),
   });
 
   console.log(`Manifest contract: `, deployed.address, `stake token: `, stakeToken);

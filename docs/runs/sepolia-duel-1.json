@@ -3,19 +3,10 @@
   "contract": "0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E",
   "stakeToken": "0x4E7B06D78965594eB5EF5414c357ca21E1554491",
   "gameId": 1,
-  "players": [
-    "0xe88fc27EdED38eF3577da8359436a39414D4123E",
-    "0x757a910ced42eb7190fC967384dF33be79E4E68B"
-  ],
+  "players": ["0xe88fc27EdED38eF3577da8359436a39414D4123E", "0x757a910ced42eb7190fC967384dF33be79E4E68B"],
   "stakePerPlayer": "100 cUSDT",
-  "balancesBefore": [
-    "800 cUSDT",
-    "200 cUSDT"
-  ],
-  "balancesAfter": [
-    "900 cUSDT",
-    "100 cUSDT"
-  ],
+  "balancesBefore": ["800 cUSDT", "200 cUSDT"],
+  "balancesAfter": ["900 cUSDT", "100 cUSDT"],
   "result": "player 1 wins",
   "totalSeconds": 129.6,
   "log": [
@@ -35,10 +26,7 @@
       "step": "outcome",
       "round": 3,
       "outcome": "waved through, nothing revealed",
-      "chips": [
-        32,
-        28
-      ]
+      "chips": [32, 28]
     },
     {
       "step": "declare",
@@ -58,10 +46,7 @@
       "round": 4,
       "outcome": "inspected, honest",
       "tx": "0x1e34bd3d9fddb2c78ce7e296699738d19be157bb0f6a0602a0208e6946892ca2",
-      "chips": [
-        34,
-        26
-      ]
+      "chips": [34, 26]
     },
     {
       "step": "declare",
@@ -80,10 +65,7 @@
       "step": "outcome",
       "round": 5,
       "outcome": "waved through, nothing revealed",
-      "chips": [
-        32,
-        28
-      ]
+      "chips": [32, 28]
     },
     {
       "step": "declare",
@@ -102,10 +84,7 @@
       "step": "outcome",
       "round": 6,
       "outcome": "waved through, nothing revealed",
-      "chips": [
-        35,
-        25
-      ]
+      "chips": [35, 25]
     },
     {
       "step": "finalize",
@@ -118,283 +97,181 @@
       "event": "GameCreated",
       "block": 12222083,
       "tx": "0x7e82a1653cd0a34e6783869416a2bd8427c859404938262b9df146984fbf476a",
-      "args": [
-        "0xe88fc27EdED38eF3577da8359436a39414D4123E",
-        "0x757a910ced42eb7190fC967384dF33be79E4E68B",
-        "false"
-      ]
+      "args": ["0xe88fc27EdED38eF3577da8359436a39414D4123E", "0x757a910ced42eb7190fC967384dF33be79E4E68B", "false"]
     },
     {
       "event": "StakeLocked",
       "block": 12222083,
       "tx": "0x7e82a1653cd0a34e6783869416a2bd8427c859404938262b9df146984fbf476a",
-      "args": [
-        "0xe88fc27EdED38eF3577da8359436a39414D4123E",
-        "100000000"
-      ]
+      "args": ["0xe88fc27EdED38eF3577da8359436a39414D4123E", "100000000"]
     },
     {
       "event": "StakeLocked",
       "block": 12222084,
       "tx": "0x7ca3a51de8bb0cd5d05bc2703cff7afb808bd7be5ab18e7536ea5bf0c1a9990a",
-      "args": [
-        "0x757a910ced42eb7190fC967384dF33be79E4E68B",
-        "100000000"
-      ]
+      "args": ["0x757a910ced42eb7190fC967384dF33be79E4E68B", "100000000"]
     },
     {
       "event": "RoundStarted",
       "block": 12222084,
       "tx": "0x7ca3a51de8bb0cd5d05bc2703cff7afb808bd7be5ab18e7536ea5bf0c1a9990a",
-      "args": [
-        "0",
-        "0xe88fc27EdED38eF3577da8359436a39414D4123E"
-      ]
+      "args": ["0", "0xe88fc27EdED38eF3577da8359436a39414D4123E"]
     },
     {
       "event": "Declared",
       "block": 12222109,
       "tx": "0xa3294627390ea0a55354fc8bb7ea1cf57ddf5710577aa3f49be58a63d2f23e49",
-      "args": [
-        "0",
-        "5"
-      ]
+      "args": ["0", "5"]
     },
     {
       "event": "CustomsDecision",
       "block": 12222110,
       "tx": "0x733518bebe252d85f3626ccf9a4693a71b697ea98db4d7584697e9aa0627ad5f",
-      "args": [
-        "0",
-        "false"
-      ]
+      "args": ["0", "false"]
     },
     {
       "event": "RoundResolved",
       "block": 12222110,
       "tx": "0x733518bebe252d85f3626ccf9a4693a71b697ea98db4d7584697e9aa0627ad5f",
-      "args": [
-        "0",
-        "0",
-        "25",
-        "35"
-      ]
+      "args": ["0", "0", "25", "35"]
     },
     {
       "event": "RoundStarted",
       "block": 12222110,
       "tx": "0x733518bebe252d85f3626ccf9a4693a71b697ea98db4d7584697e9aa0627ad5f",
-      "args": [
-        "1",
-        "0x757a910ced42eb7190fC967384dF33be79E4E68B"
-      ]
+      "args": ["1", "0x757a910ced42eb7190fC967384dF33be79E4E68B"]
     },
     {
       "event": "Declared",
       "block": 12222111,
       "tx": "0x2701f7fdacfe3a417371b02866cf4fba23f005005f9437833709b345cf9a4ff4",
-      "args": [
-        "1",
-        "6"
-      ]
+      "args": ["1", "6"]
     },
     {
       "event": "CustomsDecision",
       "block": 12222112,
       "tx": "0x73181fa738c4a48cedb163bf85fb1ce6eb9f43d0737ce329b1e64354fb345daa",
-      "args": [
-        "1",
-        "true"
-      ]
+      "args": ["1", "true"]
     },
     {
       "event": "RevealRequested",
       "block": 12222112,
       "tx": "0x73181fa738c4a48cedb163bf85fb1ce6eb9f43d0737ce329b1e64354fb345daa",
-      "args": [
-        "1",
-        "0x6afa5846d73e7eb5f25da68ed9095f5e7ae9a8d951ff0000000000aa36a70200"
-      ]
+      "args": ["1", "0x6afa5846d73e7eb5f25da68ed9095f5e7ae9a8d951ff0000000000aa36a70200"]
     },
     {
       "event": "RoundResolved",
       "block": 12222113,
       "tx": "0x06ce297581ad868e76c54fec8108be8c3d160de8fd8c11e1eca7a40129ffcbb7",
-      "args": [
-        "1",
-        "2",
-        "37",
-        "23"
-      ]
+      "args": ["1", "2", "37", "23"]
     },
     {
       "event": "RoundStarted",
       "block": 12222113,
       "tx": "0x06ce297581ad868e76c54fec8108be8c3d160de8fd8c11e1eca7a40129ffcbb7",
-      "args": [
-        "2",
-        "0xe88fc27EdED38eF3577da8359436a39414D4123E"
-      ]
+      "args": ["2", "0xe88fc27EdED38eF3577da8359436a39414D4123E"]
     },
     {
       "event": "Declared",
       "block": 12222114,
       "tx": "0x4e6b323c28c8834a5a4972dce606c27f6c095225beaf0607ec9325d12af20672",
-      "args": [
-        "2",
-        "5"
-      ]
+      "args": ["2", "5"]
     },
     {
       "event": "CustomsDecision",
       "block": 12222119,
       "tx": "0xe4d78ce6e4e84bca5465840bb3e85cdd72c9c1f1d13e94466b4505616e5aa311",
-      "args": [
-        "2",
-        "false"
-      ]
+      "args": ["2", "false"]
     },
     {
       "event": "RoundResolved",
       "block": 12222119,
       "tx": "0xe4d78ce6e4e84bca5465840bb3e85cdd72c9c1f1d13e94466b4505616e5aa311",
-      "args": [
-        "2",
-        "0",
-        "32",
-        "28"
-      ]
+      "args": ["2", "0", "32", "28"]
     },
     {
       "event": "RoundStarted",
       "block": 12222119,
       "tx": "0xe4d78ce6e4e84bca5465840bb3e85cdd72c9c1f1d13e94466b4505616e5aa311",
-      "args": [
-        "3",
-        "0x757a910ced42eb7190fC967384dF33be79E4E68B"
-      ]
+      "args": ["3", "0x757a910ced42eb7190fC967384dF33be79E4E68B"]
     },
     {
       "event": "Declared",
       "block": 12222120,
       "tx": "0x6f0c2ba0802ab307177ae51c06b70de32f04228361a544d46bc18b4950510e97",
-      "args": [
-        "3",
-        "6"
-      ]
+      "args": ["3", "6"]
     },
     {
       "event": "CustomsDecision",
       "block": 12222121,
       "tx": "0x590a6b5fb7eb60d5e698379d8a8d4232b023f4cb547db0a03247c4fe43f7befd",
-      "args": [
-        "3",
-        "true"
-      ]
+      "args": ["3", "true"]
     },
     {
       "event": "RevealRequested",
       "block": 12222121,
       "tx": "0x590a6b5fb7eb60d5e698379d8a8d4232b023f4cb547db0a03247c4fe43f7befd",
-      "args": [
-        "3",
-        "0x09768b29bd0b1eb24a2f078cf3fbf8855a3b0f62c5ff0000000000aa36a70200"
-      ]
+      "args": ["3", "0x09768b29bd0b1eb24a2f078cf3fbf8855a3b0f62c5ff0000000000aa36a70200"]
     },
     {
       "event": "RoundResolved",
       "block": 12222122,
       "tx": "0x1e34bd3d9fddb2c78ce7e296699738d19be157bb0f6a0602a0208e6946892ca2",
-      "args": [
-        "3",
-        "1",
-        "34",
-        "26"
-      ]
+      "args": ["3", "1", "34", "26"]
     },
     {
       "event": "RoundStarted",
       "block": 12222122,
       "tx": "0x1e34bd3d9fddb2c78ce7e296699738d19be157bb0f6a0602a0208e6946892ca2",
-      "args": [
-        "4",
-        "0xe88fc27EdED38eF3577da8359436a39414D4123E"
-      ]
+      "args": ["4", "0xe88fc27EdED38eF3577da8359436a39414D4123E"]
     },
     {
       "event": "Declared",
       "block": 12222123,
       "tx": "0xf8258d93093fa4ba4844fa90be4c2fc27c868e76f3b93b8e1d1ea55558cd2681",
-      "args": [
-        "4",
-        "2"
-      ]
+      "args": ["4", "2"]
     },
     {
       "event": "CustomsDecision",
       "block": 12222124,
       "tx": "0xfde64527d9c2389366a5b2dbceae40aa8370133fed1b8d37fb0f76c9bbb9339d",
-      "args": [
-        "4",
-        "false"
-      ]
+      "args": ["4", "false"]
     },
     {
       "event": "RoundResolved",
       "block": 12222124,
       "tx": "0xfde64527d9c2389366a5b2dbceae40aa8370133fed1b8d37fb0f76c9bbb9339d",
-      "args": [
-        "4",
-        "0",
-        "32",
-        "28"
-      ]
+      "args": ["4", "0", "32", "28"]
     },
     {
       "event": "RoundStarted",
       "block": 12222124,
       "tx": "0xfde64527d9c2389366a5b2dbceae40aa8370133fed1b8d37fb0f76c9bbb9339d",
-      "args": [
-        "5",
-        "0x757a910ced42eb7190fC967384dF33be79E4E68B"
-      ]
+      "args": ["5", "0x757a910ced42eb7190fC967384dF33be79E4E68B"]
     },
     {
       "event": "Declared",
       "block": 12222125,
       "tx": "0x8f102f03eaeca611587cc49191ac5490566ac4f1ddaffd776959094d82740fa5",
-      "args": [
-        "5",
-        "3"
-      ]
+      "args": ["5", "3"]
     },
     {
       "event": "CustomsDecision",
       "block": 12222126,
       "tx": "0x8c74e85a1b094626de801b2e3de6104c764c9ecb8ed0eb60cec29f2e01bf5316",
-      "args": [
-        "5",
-        "false"
-      ]
+      "args": ["5", "false"]
     },
     {
       "event": "RoundResolved",
       "block": 12222126,
       "tx": "0x8c74e85a1b094626de801b2e3de6104c764c9ecb8ed0eb60cec29f2e01bf5316",
-      "args": [
-        "5",
-        "0",
-        "35",
-        "25"
-      ]
+      "args": ["5", "0", "35", "25"]
     },
     {
       "event": "FinalRequested",
       "block": 12222126,
       "tx": "0x8c74e85a1b094626de801b2e3de6104c764c9ecb8ed0eb60cec29f2e01bf5316",
-      "args": [
-        "0x05209d97b8430a688822872d92305ea50c756f96c6ff0000000000aa36a70200"
-      ]
+      "args": ["0x05209d97b8430a688822872d92305ea50c756f96c6ff0000000000aa36a70200"]
     },
     {
       "event": "StakesSettled",
@@ -406,11 +283,7 @@
       "event": "GameOver",
       "block": 12222127,
       "tx": "0xa58a632ade2438110257805d699eb71d1df529cfbefecf2cafaae40402e4cd65",
-      "args": [
-        "0xe88fc27EdED38eF3577da8359436a39414D4123E",
-        "false",
-        "false"
-      ]
+      "args": ["0xe88fc27EdED38eF3577da8359436a39414D4123E", "false", "false"]
     }
   ]
 }

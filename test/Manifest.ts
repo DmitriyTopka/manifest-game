@@ -500,14 +500,16 @@ describe("Manifest", function () {
         game,
         "StakesDisabled",
       );
-      await expect(
-        game.connect(s.alice).createStakedGame(ethers.ZeroAddress, 0, STAKE),
-      ).to.be.revertedWithCustomError(game, "BadOpponent");
+      await expect(game.connect(s.alice).createStakedGame(ethers.ZeroAddress, 0, STAKE)).to.be.revertedWithCustomError(
+        game,
+        "BadOpponent",
+      );
       const factory = (await ethers.getContractFactory("Manifest")) as Manifest__factory;
       const noStakes = (await factory.deploy(ethers.ZeroAddress)) as Manifest;
-      await expect(
-        noStakes.connect(s.alice).createStakedGame(s.bob.address, 0, STAKE),
-      ).to.be.revertedWithCustomError(noStakes, "StakesDisabled");
+      await expect(noStakes.connect(s.alice).createStakedGame(s.bob.address, 0, STAKE)).to.be.revertedWithCustomError(
+        noStakes,
+        "StakesDisabled",
+      );
     });
   });
 

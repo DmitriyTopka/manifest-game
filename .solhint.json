@@ -15,6 +15,7 @@
     "not-rely-on-time": "off",
     "use-natspec": "off",
     "gas-indexed-events": "off",
-    "gas-strict-inequalities": "off"
+    "gas-strict-inequalities": "off",
+    "immutable-vars-naming": "off"
   }
 }
