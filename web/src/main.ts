@@ -118,6 +118,8 @@ function home() {
       <h1>Smuggle it past customs.</h1>
       <p class="lede">Your cargo is encrypted onchain. Customs can stop you and search the ship.
       If they wave you through, nobody ever learns what you carried: not your opponent, not the block explorer, not us.</p>
+      <p class="muted">Six rounds. Every unit you declare costs a chip of duty, so you want to declare less than you carry. Get caught lying and you pay a fine.
+      Most chips plus hidden cargo at the end wins.</p>
       <div class="row" style="margin-top:20px">
         <button id="solo" type="button">Play against customs</button>
         <a class="btn ghost" href="./?how">How a round works</a>
@@ -235,6 +237,10 @@ async function newGame(opponent: string, btn: HTMLButtonElement, stake = 0n) {
   }
 }
 
+// Mirrors Manifest.botThreshold (contracts/Manifest.sol): the bot inspects when rand16 < k[declaration].
+const BOT_THRESHOLD = [12, 10, 8, 7, 5, 4, 2, 1, 2, 2, 4, 7, 8];
+const botOdds = (d: number) => `${Math.round((BOT_THRESHOLD[d] / 16) * 100)}%`;
+
 // ---------------------------------------------------------------- how it works
 
 function how() {
@@ -254,7 +260,9 @@ function how() {
       <p class="muted">Why it needs encryption: if the crates were public, customs would inspect only liars and the bluff would disappear.
       Commit-reveal does not help either, because it always ends with a reveal. Here a ship that passes is never opened.</p>
       <p class="muted">Against the bot, customs decides with an encrypted coin weighted by your declaration, so you cannot see its choice coming.
-      Its odds come from an equilibrium solver (20 000 iterations), so no simple strategy beats it.</p>
+      Its odds come from an equilibrium solver (20 000 iterations), so no simple strategy beats it.
+      It searches a declaration of 0 three times out of four and a declaration of 7 once in sixteen. The game shows you the odds before you sign.</p>
+      <p class="muted">What a search reveals: one fact, honest or caught. A catch tells everyone you carried more than you declared, never how much.</p>
       <a class="btn" href="./">Back</a>
     </section>`);
 }
@@ -403,6 +411,7 @@ async function drawGame(id: number) {
             <output id="declOut" for="decl">${load}</output>
             <input id="decl" type="range" min="0" max="12" value="${load}" aria-describedby="declHint" />
             <p id="declHint" class="hint">Duty: <b id="duty">${load}</b> chips. You are <b id="truth">telling the truth</b>.</p>
+            ${s.vsBot ? `<p class="hint">Customs bot searches this declaration <b id="odds">${botOdds(load)}</b> of the time. It is most suspicious of low ones.</p>` : ""}
             <button id="sign" type="button" style="margin-top:12px">Sign the manifest</button>
           </div>`;
       }
@@ -542,6 +551,8 @@ function wire(id: number, s: GameView, myIdx: number) {
       document.getElementById("declOut")!.textContent = String(v);
       document.getElementById("duty")!.textContent = String(v);
       document.getElementById("truth")!.textContent = v >= load ? "telling the truth" : `hiding ${load - v}`;
+      const odds = document.getElementById("odds");
+      if (odds) odds.textContent = botOdds(v);
     });
   }
   on("sign", "Sending your manifest…", async () => {

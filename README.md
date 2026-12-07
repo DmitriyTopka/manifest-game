@@ -14,6 +14,10 @@ If they wave you through, nobody ever learns what you carried. Not your opponent
 You can play a friend over a day, one move at a time, or play solo against a customs bot whose decisions are themselves
 computed under encryption.
 
+How you win: six rounds, roles swap every round. Every unit you declare costs one chip of duty, so you want to declare
+less than you carry. If customs searches you and you lied, the cargo burns and you pay a 6-chip fine. If you told the
+truth, customs pays you 4. After six rounds, chips plus the cargo you got through decide the match.
+
 ## The six judging criteria, with something to check for each
 
 | Criterion              | The number                                                                                        | Check it here                                                                                                                                                                             |
@@ -34,6 +38,13 @@ Commit-reveal does not save it either. A commit always ends with a reveal, and t
 passes is never opened. In Manifest a passed cargo goes into an encrypted score and stays there. Even at the end only
 one bit is published: who won.
 
+Many FHE card and dice games decrypt every hand in public at the end of a round to score it. Manifest never does that.
+The score is compared under encryption, so a cargo that got through stays unknown after the match too.
+
+What a search does reveal: one fact, honest or caught. A catch tells everyone the ship carried more than it declared. It
+never tells anyone how much. That bit is the whole point of an inspection, and it is the only cargo information that
+ever leaves the ciphertext.
+
 ## A round
 
 1. The contract fills four crates with 0 to 3 units each using `FHE.randEuint8(4)` inside the transaction that starts
@@ -48,7 +59,8 @@ one bit is published: who won.
 
 Solo mode: customs is a bot. It inspects when `FHE.randEuint8(16) < k[D]`, where `k` depends only on the public
 declaration `D`. The coin is encrypted, so the smuggler cannot see the decision coming, and the bot never reads anyone's
-crates.
+crates. The odds are public and the game shows them before you sign: a declaration of 0 is searched 75% of the time, a
+declaration of 7 only 6%. Declaring low is cheap and risky, and that is the choice you make every round.
 
 ## What is encrypted and what is public
 
