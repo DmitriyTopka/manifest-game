@@ -20,6 +20,10 @@ export const EXPLORER = "https://sepolia.etherscan.io";
 const SEPOLIA_HEX = "0xaa36a7";
 
 export const reader = new JsonRpcProvider(RPC_URL, 11155111, { staticNetwork: true });
+// The default public node prunes logs older than a few days, so the replay page reads events from a node that keeps
+// the full history and accepts wide getLogs ranges.
+export const LOGS_RPC_URL = import.meta.env.VITE_LOGS_RPC_URL ?? "https://sepolia.gateway.tenderly.co";
+export const logsReader = new JsonRpcProvider(LOGS_RPC_URL, 11155111, { staticNetwork: true });
 export const readGame = new Contract(CONTRACT, abi, reader);
 
 // Stakes are paid in a confidential ERC-7984 token. On Sepolia it is Zama's cUSDT mock, a wrapper around a USDT mock

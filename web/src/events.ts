@@ -1,6 +1,6 @@
 import { Interface, type Log } from "ethers";
 import abi from "./abi.json";
-import { CONTRACT, DEPLOY_BLOCK, reader, retry } from "./chain";
+import { CONTRACT, DEPLOY_BLOCK, logsReader, reader, retry } from "./chain";
 
 const iface = new Interface(abi);
 
@@ -36,13 +36,13 @@ const CHUNK = 49_000;
 
 async function logsFor(gameId: number): Promise<Log[]> {
   const topicId = "0x" + gameId.toString(16).padStart(64, "0");
-  const latest = await retry(() => reader.getBlockNumber());
+  // Full-history node first; the default node only as a fallback for recent blocks.
+  const latest = await retry(() => logsReader.getBlockNumber(), 3).catch(() => retry(() => reader.getBlockNumber()));
   const out: Log[] = [];
   for (let from = DEPLOY_BLOCK; from <= latest; from += CHUNK) {
     const to = Math.min(latest, from + CHUNK - 1);
-    const part = await retry(() =>
-      reader.getLogs({ address: CONTRACT, fromBlock: from, toBlock: to, topics: [null, topicId] }),
-    );
+    const filter = { address: CONTRACT, fromBlock: from, toBlock: to, topics: [null, topicId] };
+    const part = await retry(() => logsReader.getLogs(filter), 4).catch(() => retry(() => reader.getLogs(filter), 4));
     out.push(...part);
   }
   return out;
