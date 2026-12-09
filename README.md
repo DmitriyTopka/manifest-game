@@ -3,7 +3,8 @@
 **0 cargo values made public in a full 6-round match on Sepolia**
 ([match 3, final tx](https://sepolia.etherscan.io/tx/0xd7ddf1285fd2877616ca583ff24233f6c5a66c3489630f4d075ba22d60ba7abd)).
 
-Play: _link added at submission_ · Verify a finished match without a wallet: `/?replay=3&v1` · Judges:
+Play: [https://dmitriytopka.github.io/manifest-game/](https://dmitriytopka.github.io/manifest-game/) · Verify a finished
+match without a wallet: [replay of match 3](https://dmitriytopka.github.io/manifest-game/?replay=3&v1) · Judges:
 [JUDGE_QUICKSTART.md](JUDGE_QUICKSTART.md)
 
 > This project is not audited, endorsed or operated by Zama. Use at your own risk.
@@ -23,7 +24,7 @@ truth, customs pays you 4. After six rounds, chips plus the cargo you got throug
 | Criterion              | The number                                                                                        | Check it here                                                                                                                                                                             |
 | ---------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Gameplay and UX        | no simple strategy wins more than 53% of 10,000 simulated matches; a solo match takes 160 s       | [sim/README.md](sim/README.md), `python3 sim/balance.py`; [docs/runs/sepolia-3.json](docs/runs/sepolia-3.json)                                                                            |
-| Confidentiality design | 0 cargo values made public in a full match; a passed ship is never opened                         | [What is encrypted](#what-is-encrypted-and-what-is-public), `/?replay=3&v1`                                                                                                               |
+| Confidentiality design | 0 cargo values made public in a full match; a passed ship is never opened                         | [What is encrypted](#what-is-encrypted-and-what-is-public), [replay of match 3](https://dmitriytopka.github.io/manifest-game/?replay=3&v1)                                                |
 | Fairness               | crates drawn with `FHE.randEuint8(4)` in the tx that starts the round; every outcome re-checkable | [Check a round yourself](#fairness-check-a-round-yourself), **Verify** button on the replay page                                                                                          |
 | Functionality          | 2 full matches on Sepolia: solo match 3 and a staked duel, 100 cUSDT each, 800 -> 900             | [final tx of match 3](https://sepolia.etherscan.io/tx/0xd7ddf1285fd2877616ca583ff24233f6c5a66c3489630f4d075ba22d60ba7abd), [docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json) |
 | Demo quality           | 3-minute video, the author on camera, a full round played live                                    | _video link added at submission_                                                                                                                                                          |

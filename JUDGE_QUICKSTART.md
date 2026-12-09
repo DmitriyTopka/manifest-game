@@ -4,7 +4,9 @@ Everything below works on Sepolia. Steps 1 and 2 need no wallet.
 
 ## 1. See a finished match (1 minute, no wallet)
 
-Open the demo site at `/?replay=3&v1` (`&v1` selects the first deployment, where that match was played).
+Open
+[https://dmitriytopka.github.io/manifest-game/?replay=3&v1](https://dmitriytopka.github.io/manifest-game/?replay=3&v1)
+(`&v1` selects the first deployment, where that match was played).
 
 You will see a 6-round match against the customs bot, rebuilt from contract events. Three numbers on top:
 
