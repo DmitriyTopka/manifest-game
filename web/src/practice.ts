@@ -47,7 +47,8 @@ export function installPracticeWallet(rpc: string) {
       return await handle(args);
     } catch (e) {
       // Hand ethers an EIP-1193 shaped error, so the page shows the real reason instead of "could not coalesce error".
-      const msg = (e as { shortMessage?: string; message?: string })?.shortMessage ?? (e as Error)?.message ?? String(e);
+      const msg =
+        (e as { shortMessage?: string; message?: string })?.shortMessage ?? (e as Error)?.message ?? String(e);
       throw Object.assign(new Error(msg), { code: -32603, data: { message: msg } });
     }
   };
