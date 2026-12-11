@@ -33,7 +33,7 @@ const STAMP_TEXT = ["WAVED THROUGH", "HONEST", "CAUGHT"];
 let me: string | null = null;
 
 /** The finished match the home page and README point to: a full solo match on the current contract. */
-const SHOWCASE = "?replay=3&v1";
+const SHOWCASE = "?replay=5";
 let poll: number | undefined;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);

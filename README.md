@@ -1,10 +1,11 @@
 # Manifest
 
 **0 cargo values made public in a full 6-round match on Sepolia**
-([match 3, final tx](https://sepolia.etherscan.io/tx/0xd7ddf1285fd2877616ca583ff24233f6c5a66c3489630f4d075ba22d60ba7abd)).
+([match 5, final tx](https://sepolia.etherscan.io/tx/0x21ae216ff464971e41bb14204d409bfafa23ffa8ed739231ff1adc4d1b5107b1)).
 
-Play: [https://dmitriytopka.github.io/manifest-game/](https://dmitriytopka.github.io/manifest-game/) · Verify a finished
-match without a wallet: [replay of match 3](https://dmitriytopka.github.io/manifest-game/?replay=3&v1) · Judges:
+Play: [https://dmitriytopka.github.io/manifest-game/](https://dmitriytopka.github.io/manifest-game/), press **Play now,
+no wallet** for a real match on Sepolia from a throwaway wallet, gas included · Verify a finished match without a
+wallet: [replay of match 5](https://dmitriytopka.github.io/manifest-game/?replay=5) · Judges:
 [JUDGE_QUICKSTART.md](JUDGE_QUICKSTART.md)
 
 > This project is not audited, endorsed or operated by Zama. Use at your own risk.
@@ -15,20 +16,21 @@ If they wave you through, nobody ever learns what you carried. Not your opponent
 You can play a friend over a day, one move at a time, or play solo against a customs bot whose decisions are themselves
 computed under encryption.
 
-How you win: six rounds, roles swap every round. Every unit you declare costs one chip of duty, so you want to declare
-less than you carry. If customs searches you and you lied, the cargo burns and you pay a 6-chip fine. If you told the
-truth, customs pays you 4. After six rounds, chips plus the cargo you got through decide the match.
+How you win: six rounds. In a duel the roles swap every round; solo, you smuggle all six rounds and the bot is customs.
+Every unit you declare costs one chip of duty, so you want to declare less than you carry. If customs searches you and
+you lied, the cargo burns and you pay a 6-chip fine. If you told the truth, customs pays you 4. After six rounds, chips
+plus the cargo you got through decide the match.
 
 ## The six judging criteria, with something to check for each
 
-| Criterion              | The number                                                                                        | Check it here                                                                                                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Gameplay and UX        | no simple strategy wins more than 53% of 10,000 simulated matches; a solo match takes 160 s       | [sim/README.md](sim/README.md), `python3 sim/balance.py`; [docs/runs/sepolia-3.json](docs/runs/sepolia-3.json)                                                                            |
-| Confidentiality design | 0 cargo values made public in a full match; a passed ship is never opened                         | [What is encrypted](#what-is-encrypted-and-what-is-public), [replay of match 3](https://dmitriytopka.github.io/manifest-game/?replay=3&v1)                                                |
-| Fairness               | crates drawn with `FHE.randEuint8(4)` in the tx that starts the round; every outcome re-checkable | [Check a round yourself](#fairness-check-a-round-yourself), **Verify** button on the replay page                                                                                          |
-| Functionality          | 2 full matches on Sepolia: solo match 3 and a staked duel, 100 cUSDT each, 800 -> 900             | [final tx of match 3](https://sepolia.etherscan.io/tx/0xd7ddf1285fd2877616ca583ff24233f6c5a66c3489630f4d075ba22d60ba7abd), [docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json) |
-| Demo quality           | 3-minute video, the author on camera, a full round played live                                    | _video link added at submission_                                                                                                                                                          |
-| Code quality           | 34 tests, CI on every push; heaviest game move 2.2% of the HCU limit                              | [test/Manifest.ts](test/Manifest.ts), `npm test`; [Numbers](#numbers)                                                                                                                     |
+| Criterion              | The number                                                                                                                     | Check it here                                                                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gameplay and UX        | no simple strategy wins more than 53% of 10,000 simulated matches; a solo match takes 7 minutes, no wallet needed              | [sim/README.md](sim/README.md), `python3 sim/balance.py`; [docs/runs/sepolia-3.json](docs/runs/sepolia-3.json)                                                                            |
+| Confidentiality design | 0 cargo values made public in a full match; a passed ship is never opened                                                      | [What is encrypted](#what-is-encrypted-and-what-is-public), [replay of match 5](https://dmitriytopka.github.io/manifest-game/?replay=5)                                                   |
+| Fairness               | crates drawn with `FHE.randEuint8(4)` in the tx that starts the round; every outcome re-checkable                              | [Check a round yourself](#fairness-check-a-round-yourself), **Verify** button on the replay page                                                                                          |
+| Functionality          | full matches on Sepolia: solo match 5 played from the no-wallet mode, solo match 3, a staked duel (100 cUSDT each, 800 -> 900) | [final tx of match 5](https://sepolia.etherscan.io/tx/0x21ae216ff464971e41bb14204d409bfafa23ffa8ed739231ff1adc4d1b5107b1), [docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json) |
+| Demo quality           | 3-minute video in the author's own voice, a full match played on Sepolia                                                       | _video link added at submission_                                                                                                                                                          |
+| Code quality           | 34 tests, CI on every push; heaviest game move 2.2% of the HCU limit                                                           | [test/Manifest.ts](test/Manifest.ts), `npm test`; [Numbers](#numbers)                                                                                                                     |
 
 ## What breaks if the state were public
 
@@ -39,8 +41,8 @@ Commit-reveal does not save it either. A commit always ends with a reveal, and t
 passes is never opened. In Manifest a passed cargo goes into an encrypted score and stays there. Even at the end only
 one bit is published: who won.
 
-Many FHE card and dice games decrypt every hand in public at the end of a round to score it. Manifest never does that.
-The score is compared under encryption, so a cargo that got through stays unknown after the match too.
+Some games open hidden hands at the end of a round, or open everything after the match for an audit. Manifest never does
+that. The score is compared under encryption, so a cargo that got through stays unknown after the match too.
 
 What a search does reveal: one fact, honest or caught. A catch tells everyone the ship carried more than it declared. It
 never tells anyone how much. That bit is the whole point of an inspection, and it is the only cargo information that
@@ -55,8 +57,8 @@ ever leaves the ciphertext.
 4. **Waved through:** the cargo is added to the smuggler's encrypted score. Nothing is decrypted.
 5. **Inspected:** the contract compares the encrypted sum with the declaration and publishes one code. Honest means
    customs pays 4 chips for the delay. Lying means the cargo is confiscated and the smuggler pays a 6-chip fine.
-6. Roles swap every round. After 6 rounds, chips plus hidden cargo decide the match. The two totals are compared under
-   encryption and only the result is decrypted.
+6. In a duel the roles swap every round. After 6 rounds, chips plus hidden cargo decide the match. The two totals are
+   compared under encryption and only the result is decrypted.
 
 Solo mode: customs is a bot. It inspects when `FHE.randEuint8(16) < k[D]`, where `k` depends only on the public
 declaration `D`. The coin is encrypted, so the smuggler cannot see the decision coming, and the bot never reads anyone's
@@ -106,8 +108,8 @@ cleartext.
 
 - Full solo match on Sepolia: 6 rounds and final in 160 s, run log in
   [docs/runs/sepolia-3.json](docs/runs/sepolia-3.json).
-- Opening your crates (user decryption): about 5 to 6 s. Opening a seal (public decryption): about 4.5 s. Final
-  comparison: about 8.5 s.
+- Opening your crates (user decryption): about 5 to 6 s. Opening a seal (public decryption): about 4 s (3.7 to 3.9 s
+  measured with the Verify button). Final comparison: about 8.5 s.
 - Full staked duel between two players on Sepolia: 6 rounds, 100 cUSDT each, the winner went from 800 to 900 and the
   loser from 200 to 100. Every event of the match with its tx in
   [docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json).

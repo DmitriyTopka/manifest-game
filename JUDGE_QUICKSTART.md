@@ -1,14 +1,13 @@
 # Judge quickstart: Manifest in 5 minutes
 
-Everything below works on Sepolia. Steps 1 and 2 need no wallet.
+Everything below works on Sepolia. None of the steps need a wallet.
 
 ## 1. See a finished match (1 minute, no wallet)
 
-Open
-[https://dmitriytopka.github.io/manifest-game/?replay=3&v1](https://dmitriytopka.github.io/manifest-game/?replay=3&v1)
-(`&v1` selects the first deployment, where that match was played).
+Open [https://dmitriytopka.github.io/manifest-game/?replay=5](https://dmitriytopka.github.io/manifest-game/?replay=5).
 
-You will see a 6-round match against the customs bot, rebuilt from contract events. Three numbers on top:
+You will see a 6-round match against the customs bot, rebuilt from contract events: four ships waved through, one
+caught. Three numbers on top:
 
 - **0** cargo values ever made public
 - **7** public decryptions, each one a round code (passed, honest, caught) or the winner
@@ -23,13 +22,14 @@ and compares the value with the outcome the contract stored. You should see `Mat
 Want to go deeper? Each row links to the declaration transaction on Etherscan. The `RevealRequested` event in that
 transaction carries the handle you just verified.
 
-## 3. Play a round (3 minutes, wallet on Sepolia)
+## 3. Play a round (3 minutes, no wallet)
 
-You need a wallet on Sepolia with a little test ETH. Gas on Sepolia is a few wei, so 0.001 ETH covers many matches.
-
-1. Open the site and press **Play against customs**. One transaction.
-2. Press **Open my crates**. Your wallet asks for one signature. Nothing is sent onchain, and only your wallet can read
-   the four numbers.
+1. Open the site and press **Play now, no wallet**. The page makes a throwaway key in your browser and tops it up with a
+   little Sepolia test ETH from a drip wallet (a match costs about 0.00002 ETH). It is a real match on the same
+   contract, the same transactions as with MetaMask. Prefer your own wallet? Use the link under the button. Solo, you
+   smuggle all six rounds and the bot is customs.
+2. Press **Open my crates**. The wallet signs once. Nothing is sent onchain, and only your wallet can read the four
+   numbers.
 3. Move the slider. Declare the truth, or declare less and hope customs waves you through. The page shows the duty and
    how much you are hiding.
 4. Press **Sign the manifest**. The bot decides with an encrypted coin, the seal is opened and a stamp appears: WAVED
@@ -46,7 +46,7 @@ Things worth checking while you play:
 ## 4. Code (optional)
 
 ```bash
-npm ci && npx hardhat test   # 28 tests, about 5 seconds
+npm ci && npx hardhat test   # 34 tests, about 5 seconds
 ```
 
 The tests that matter most for confidentiality and fairness:
@@ -58,10 +58,11 @@ The tests that matter most for confidentiality and fairness:
 - `duel: roles alternate, 6 rounds, the final compares hidden totals correctly`
 - `a player with a short balance locks 0 and cannot win the other's stake`
 
-Contract:
-[`0xe6408a6860Ef8E93691ab323276389B01e1f79F7`](https://sepolia.etherscan.io/address/0xe6408a6860Ef8E93691ab323276389B01e1f79F7)
-on Sepolia (solo match 3, opened with `&v1`). Current contract with staked duels, also used by the web client:
-[`0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E`](https://sepolia.etherscan.io/address/0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E),
-full match log in [docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json).
+Contract used by the web client and by match 5:
+[`0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E`](https://sepolia.etherscan.io/address/0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E)
+on Sepolia, with staked duels; a full duel log is in [docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json). The
+first deployment,
+[`0xe6408a6860Ef8E93691ab323276389B01e1f79F7`](https://sepolia.etherscan.io/address/0xe6408a6860Ef8E93691ab323276389B01e1f79F7),
+holds solo match 3 (open its replay with `?replay=3&v1`).
 
 This project is not audited, endorsed or operated by Zama. Use at your own risk.
