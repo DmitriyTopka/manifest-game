@@ -14,7 +14,10 @@ Manifest is a two-player smuggling game where your cargo is encrypted onchain. C
 If they wave you through, nobody ever learns what you carried. Not your opponent, not the block explorer, not us.
 
 You can play a friend over a day, one move at a time, or play solo against a customs bot whose decisions are themselves
-computed under encryption.
+computed under encryption. **Duel the house bot, no wallet** puts you in the other chair too: roles swap every round,
+the house bot smuggles every other round, and you decide whether to search a ship whose crates neither you nor the page
+can see. The bot opens its own crates with its own throwaway key through Zama's relayer, like any player
+([web/src/house.ts](web/src/house.ts)).
 
 How you win: six rounds. In a duel the roles swap every round; solo, you smuggle all six rounds and the bot is customs.
 Every unit you declare costs one chip of duty, so you want to declare less than you carry. If customs searches you and
@@ -23,14 +26,14 @@ plus the cargo you got through decide the match.
 
 ## The six judging criteria, with something to check for each
 
-| Criterion              | The number                                                                                                                     | Check it here                                                                                                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Gameplay and UX        | no simple strategy wins more than 53% of 10,000 simulated matches; a solo match takes 7 minutes, no wallet needed              | [sim/README.md](sim/README.md), `python3 sim/balance.py`; [docs/runs/sepolia-3.json](docs/runs/sepolia-3.json)                                                                            |
-| Confidentiality design | 0 cargo values made public in a full match; a passed ship is never opened                                                      | [What is encrypted](#what-is-encrypted-and-what-is-public), [replay of match 5](https://dmitriytopka.github.io/manifest-game/?replay=5)                                                   |
-| Fairness               | crates drawn with `FHE.randEuint8(4)` in the tx that starts the round; every outcome re-checkable                              | [Check a round yourself](#fairness-check-a-round-yourself), **Verify** button on the replay page                                                                                          |
-| Functionality          | full matches on Sepolia: solo match 5 played from the no-wallet mode, solo match 3, a staked duel (100 cUSDT each, 800 -> 900) | [final tx of match 5](https://sepolia.etherscan.io/tx/0x21ae216ff464971e41bb14204d409bfafa23ffa8ed739231ff1adc4d1b5107b1), [docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json) |
-| Demo quality           | 3-minute video in the author's own voice, a full match played on Sepolia                                                       | _video link added at submission_                                                                                                                                                          |
-| Code quality           | 34 tests, CI on every push; heaviest game move 2.2% of the HCU limit                                                           | [test/Manifest.ts](test/Manifest.ts), `npm test`; [Numbers](#numbers)                                                                                                                     |
+| Criterion              | The number                                                                                                                                                     | Check it here                                                                                                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gameplay and UX        | no simple strategy wins more than 53% of 10,000 simulated matches; a solo match takes 7 minutes, no wallet needed                                              | [sim/README.md](sim/README.md), `python3 sim/balance.py`; [docs/runs/sepolia-3.json](docs/runs/sepolia-3.json)                                                                            |
+| Confidentiality design | 0 cargo values made public in a full match; a passed ship is never opened                                                                                      | [What is encrypted](#what-is-encrypted-and-what-is-public), [replay of match 5](https://dmitriytopka.github.io/manifest-game/?replay=5)                                                   |
+| Fairness               | crates drawn with `FHE.randEuint8(4)` in the tx that starts the round; every outcome re-checkable                                                              | [Check a round yourself](#fairness-check-a-round-yourself), **Verify** button on the replay page                                                                                          |
+| Functionality          | full matches on Sepolia: solo match 5 played from the no-wallet mode, solo match 3, a staked duel (100 cUSDT each, 800 -> 900), match 18 against the house bot | [final tx of match 5](https://sepolia.etherscan.io/tx/0x21ae216ff464971e41bb14204d409bfafa23ffa8ed739231ff1adc4d1b5107b1), [docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json) |
+| Demo quality           | 3-minute video in the author's own voice, a full match played on Sepolia                                                                                       | _video link added at submission_                                                                                                                                                          |
+| Code quality           | 34 tests, CI on every push; heaviest game move 2.2% of the HCU limit                                                                                           | [test/Manifest.ts](test/Manifest.ts), `npm test`; [Numbers](#numbers)                                                                                                                     |
 
 ## What breaks if the state were public
 

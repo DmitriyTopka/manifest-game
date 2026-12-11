@@ -10,9 +10,9 @@ import { JsonRpcProvider, Wallet, formatEther, parseEther } from "ethers";
 
 const KEY = "manifest.practiceKey";
 const FLAG = "manifest.practice";
-/** One match on Sepolia costs about 20M gas; at today's fees that is ~0.00002 ETH. This covers several matches. */
-const DRIP = parseEther("0.0001");
-const LOW = parseEther("0.00004");
+/** A match costs one wallet 0.00001 to 0.00002 ETH at today's Sepolia fees (measured: solo 0.000018, a duel seat 0.000008). */
+const DRIP = parseEther("0.00005");
+const LOW = parseEther("0.00002");
 const TIP = 1_000_000n; // 0.001 gwei, enough on Sepolia where the base fee is a few thousand wei
 
 export const practiceOn = () => localStorage.getItem(FLAG) === "1";
@@ -28,7 +28,7 @@ function burner(provider: JsonRpcProvider) {
 }
 
 /** Fees follow the network, with a small tip, so a spike in the base fee does not leave a judge's move stuck. */
-async function fees(provider: JsonRpcProvider) {
+export async function fees(provider: JsonRpcProvider) {
   const b = await provider.getBlock("latest");
   const base = b?.baseFeePerGas ?? 1_000_000_000n;
   return { maxFeePerGas: base * 2n + TIP, maxPriorityFeePerGas: TIP };
@@ -36,6 +36,14 @@ async function fees(provider: JsonRpcProvider) {
 
 let wallet: Wallet | null = null;
 let provider: JsonRpcProvider | null = null;
+
+export const practiceProvider = () => provider;
+
+/**
+ * Gas limit with room to spare. A load-balanced node can estimate on the block before the other player's move, where a
+ * storage slot still holds last round's value and the write looks cheaper; the real transaction then runs out of gas.
+ */
+export const headroom = (estimate: bigint) => (estimate * 13n) / 10n + 20_000n;
 
 export function installPracticeWallet(rpc: string) {
   provider = new JsonRpcProvider(rpc, 11155111, { staticNetwork: true });
@@ -65,7 +73,9 @@ export function installPracticeWallet(rpc: string) {
         return null;
       case "eth_sendTransaction": {
         const t = params[0] as Record<string, string>;
-        const tx = await w.sendTransaction({ to: t.to, data: t.data, value: t.value ?? 0, ...(await fees(p)) });
+        const req = { to: t.to, data: t.data, value: t.value ?? 0 };
+        const gasLimit = headroom(await p.estimateGas({ ...req, from: w.address }));
+        const tx = await w.sendTransaction({ ...req, gasLimit, ...(await fees(p)) });
         return tx.hash;
       }
       case "eth_signTypedData_v4": {
@@ -88,26 +98,41 @@ export function installPracticeWallet(rpc: string) {
   return w.address;
 }
 
-/** Makes sure the practice wallet can pay for a match. Returns false if the drip is empty. */
-export async function fundPractice(say: (t: string) => void): Promise<boolean> {
+/**
+ * Makes sure the practice wallet, and any extra throwaway address (the house bot in a practice duel), can pay for a
+ * match. Returns false if the drip is empty.
+ */
+export async function fundPractice(say: (t: string) => void, extra: string[] = []): Promise<boolean> {
   if (!wallet || !provider) throw new Error("Practice wallet not installed");
-  const have = await provider.getBalance(wallet.address);
-  if (have >= LOW) return true;
+  const p = provider;
+  const low = async (a: string) => (await p.getBalance(a)) < LOW;
+  const all = [wallet.address, ...extra];
   const dripKey = import.meta.env.VITE_DRIP_KEY as string | undefined;
-  if (!dripKey) return false;
-  const drip = new Wallet(dripKey, provider);
-  const dripHas = await provider.getBalance(drip.address);
-  if (dripHas < DRIP * 2n) return false;
-  say("Loading free test gas into your practice wallet…");
   // Two visitors can hit the drip at once; a nonce clash is retried with a fresh nonce.
   for (let i = 0; i < 4; i++) {
+    const need: string[] = [];
+    for (const a of all) if (await low(a)) need.push(a);
+    if (!need.length) return true;
+    if (!dripKey) return false;
+    const drip = new Wallet(dripKey, p);
+    if ((await p.getBalance(drip.address)) < DRIP * BigInt(need.length + 1)) return false;
+    say("Loading free test gas into your practice wallet…");
     try {
-      const tx = await drip.sendTransaction({ to: wallet.address, value: DRIP, ...(await fees(provider)) });
-      await tx.wait();
+      // One transaction per address, sent back to back with consecutive nonces so they land in the same block.
+      const nonce = await p.getTransactionCount(drip.address, "pending");
+      const f = await fees(p);
+      const txs = await Promise.all(
+        need.map((to, k) => drip.sendTransaction({ to, value: DRIP, nonce: nonce + k, ...f })),
+      );
+      await Promise.all(txs.map((t) => t.wait()));
       // The public RPC is load-balanced: a node that has not seen the drip yet would reject the first move for lack of
-      // gas. Wait until the balance is visible before handing over.
-      for (let j = 0; j < 15 && (await provider.getBalance(wallet.address)) < LOW; j++)
+      // gas. Wait until every balance is visible before handing over.
+      for (let j = 0; j < 15; j++) {
+        let pending = false;
+        for (const a of need) if (await low(a)) pending = true;
+        if (!pending) return true;
         await new Promise((r) => setTimeout(r, 2000));
+      }
       return true;
     } catch (e) {
       if (i === 3) throw e;

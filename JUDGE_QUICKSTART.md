@@ -35,6 +35,11 @@ transaction carries the handle you just verified.
 4. Press **Sign the manifest**. The bot decides with an encrypted coin, the seal is opened and a stamp appears: WAVED
    THROUGH, HONEST or CAUGHT. About 40 seconds in total, most of it waiting for blocks and for the KMS signature.
 
+Want to sit at customs? Press **Duel the house bot, no wallet** instead. Roles swap every round. When the house bot
+smuggles, you see its declaration and the duty it paid, and nothing else. Wave it through or inspect. A duel takes about
+5 minutes, because both seats move onchain ([match 18](https://dmitriytopka.github.io/manifest-game/?replay=18) was
+played this way).
+
 Things worth checking while you play:
 
 - Open the game contract on Etherscan after a waved-through round. You will find your declaration and a round code of 0.

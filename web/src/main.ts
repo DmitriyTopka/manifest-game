@@ -1,6 +1,7 @@
 import "./style.css";
 import { ZeroAddress, isAddress } from "ethers";
 import {
+  bumpPin,
   CONTRACT,
   EXPLORER,
   connect,
@@ -21,6 +22,7 @@ import {
 } from "./chain";
 import { OUTCOME_LABEL, loadMatch, type MatchRecord } from "./events";
 import { fundPractice, installPracticeWallet, practiceOn, setPractice } from "./practice";
+import { HOUSE_THRESHOLD, houseAddress, houseWallet, runHouse } from "./house";
 
 const app = document.getElementById("app")!;
 const walletBtn = document.getElementById("wallet") as HTMLButtonElement;
@@ -126,10 +128,12 @@ function home() {
       Most chips plus hidden cargo at the end wins.</p>
       <div class="row" style="margin-top:20px">
         <button id="practice" type="button">Play now, no wallet</button>
+        <button id="practiceDuel" type="button" class="ghost">Duel the house bot, no wallet</button>
         <a class="btn ghost" href="./${SHOWCASE}">Watch a finished match and verify it</a>
         <a class="btn ghost" href="./?how">How a round works</a>
       </div>
       <p class="muted small" style="margin-top:12px">Solo: you smuggle all six rounds and the bot is customs.
+      Duel the house bot: roles swap every round, so you also sit at customs and judge a manifest without seeing the crates behind it.
       “Play now” runs a real match on Sepolia from a throwaway wallet made in this browser, gas included.
       ${hasWallet() && !practiceOn() ? `<button id="solo" type="button" class="linkish">Play with my own wallet instead</button>` : ""}
       ${practiceOn() ? `<button id="leavePractice" type="button" class="linkish">Use my own wallet instead</button>` : ""}</p>
@@ -180,8 +184,8 @@ function home() {
     setPractice(false);
     location.reload();
   });
-  document.getElementById("practice")!.addEventListener("click", async (ev) => {
-    const btn = ev.currentTarget as HTMLButtonElement;
+  // Both no-wallet buttons: make a throwaway wallet in this browser and load it with free test gas.
+  const preparePractice = async (btn: HTMLButtonElement, extra: () => string[] = () => []) => {
     btn.disabled = true;
     try {
       if (!practiceOn()) {
@@ -190,18 +194,28 @@ function home() {
         me = null;
       }
       btn.textContent = "Preparing your practice wallet…";
-      if (!(await fundPractice((t) => (btn.textContent = t)))) {
+      if (!(await fundPractice((t) => (btn.textContent = t), extra()))) {
         setPractice(false);
         throw new Error(
           "The free practice gas has run out. Play with MetaMask and free Sepolia ETH from a faucet, or watch a finished match.",
         );
       }
+      return true;
     } catch (e) {
       btn.disabled = false;
       btn.textContent = "Try again";
-      return showError(e);
+      showError(e);
+      return false;
     }
-    newGame(ZeroAddress, btn);
+  };
+  document.getElementById("practice")!.addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget as HTMLButtonElement;
+    if (await preparePractice(btn)) newGame(ZeroAddress, btn);
+  });
+  document.getElementById("practiceDuel")!.addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget as HTMLButtonElement;
+    // The house bot gets its own throwaway key and its own test gas, in the same drip as the visitor's.
+    if (await preparePractice(btn, () => [houseWallet().address])) newGame(houseWallet().address, btn);
   });
   document.getElementById("duel")!.addEventListener("click", (ev) => {
     const v = (document.getElementById("opp") as HTMLInputElement).value.trim();
@@ -273,7 +287,8 @@ async function newGame(opponent: string, btn: HTMLButtonElement, stake = 0n) {
 }
 
 // Mirrors Manifest.botThreshold (contracts/Manifest.sol): the bot inspects when rand16 < k[declaration].
-const BOT_THRESHOLD = [12, 10, 8, 7, 5, 4, 2, 1, 2, 2, 4, 7, 8];
+// The house bot in a practice duel uses the same table.
+const BOT_THRESHOLD = HOUSE_THRESHOLD;
 const botOdds = (d: number) => `${Math.round((BOT_THRESHOLD[d] / 16) * 100)}%`;
 
 // ---------------------------------------------------------------- how it works
@@ -326,6 +341,7 @@ async function readStake(id: number): Promise<bigint> {
 }
 
 async function readState(id: number): Promise<GameView> {
+  await bumpPin();
   const [g, stake] = await Promise.all([retry(() => readGame.getGame(id, pin())), readStake(id)]);
   return {
     stake,
@@ -347,6 +363,7 @@ const crateCache = new Map<string, number[]>();
 let lastShownOutcome = -1;
 let lastSig = "";
 let busy = false;
+let houseTick = () => {};
 
 async function game(id: number) {
   render(`<p class="muted">Loading match ${id}…</p>`);
@@ -357,6 +374,10 @@ async function game(id: number) {
     } catch (e) {
       showError(e);
     }
+  };
+  houseTick = () => {
+    lastSig = "";
+    tick();
   };
   await tick();
   poll = window.setInterval(tick, 5000);
@@ -393,9 +414,14 @@ async function drawGame(id: number) {
   const smugglerIdx = s.vsBot ? 0 : s.round % 2;
   const iSmuggle = myIdx === smugglerIdx;
   const iCustoms = myIdx !== -1 && !iSmuggle;
+  const house = houseAddress();
+  const vsHouse = !!house && house.toLowerCase() === s.player1.toLowerCase();
+  // A practice duel against the house bot: this browser also plays the bot's seat, with the bot's own key.
+  // Started from here, once the match is visible, so a node that has not seen the new match yet cannot skip it.
+  if (vsHouse && practiceOn() && s.phase !== PHASE.Over) runHouse(id, houseTick);
   const names = [
     myIdx === 0 ? "You" : short(s.player0),
-    s.vsBot ? "Customs bot" : myIdx === 1 ? "You" : short(s.player1),
+    s.vsBot ? "Customs bot" : vsHouse ? "House bot" : myIdx === 1 ? "You" : short(s.player1),
   ];
   const match = await loadMatch(id);
   const last = [...match.rounds].reverse().find((r) => r.outcome !== undefined);
@@ -446,13 +472,14 @@ async function drawGame(id: number) {
             <output id="declOut" for="decl">${load}</output>
             <input id="decl" type="range" min="0" max="12" value="${load}" aria-describedby="declHint" />
             <p id="declHint" class="hint">Duty: <b id="duty">${load}</b> chips. You are <b id="truth">telling the truth</b>.</p>
-            ${s.vsBot ? `<p class="hint">Customs bot searches this declaration <b id="odds">${botOdds(load)}</b> of the time. It is most suspicious of low ones.</p>` : ""}
+            ${s.vsBot || vsHouse ? `<p class="hint">${s.vsBot ? "Customs bot" : "The house bot"} searches this declaration <b id="odds">${botOdds(load)}</b> of the time. It is most suspicious of low ones.</p>` : ""}
             <button id="sign" type="button" style="margin-top:12px">Sign the manifest</button>
           </div>`;
       }
     } else {
       paper += `<div class="crates">${[0, 1, 2, 3].map(() => `<div class="crate sealed"><span>SEALED</span></div>`).join("")}</div>
-        <div class="wait"><span class="seal"></span>The smuggler is loading the ship…</div>`;
+        <div class="wait"><span class="seal"></span>The smuggler is loading the ship…</div>
+        ${vsHouse ? `<p class="hint">The house bot plays from this tab, so keep it open.</p>` : ""}`;
     }
   } else if (s.phase === PHASE.Customs) {
     paper = `<h2>Manifest, round ${s.round + 1} of 6</h2>
@@ -461,6 +488,7 @@ async function drawGame(id: number) {
       <div class="line"><span>Duty paid to customs</span><span>${s.declared}</span></div>`;
     if (iCustoms) {
       action = `<p class="hint">Inspect: if they lied you get a 6-chip fine and the cargo burns. If they were honest you pay them 4.</p>
+        ${vsHouse ? `<p class="hint">You cannot see the house bot's crates. Neither can this page: they are encrypted onchain and only the bot's key opens them.</p>` : ""}
         <div class="row" style="margin-top:12px">
           <button id="pass" type="button" class="go">Wave through</button>
           <button id="inspect" type="button" class="danger">Inspect</button>
@@ -475,10 +503,11 @@ async function drawGame(id: number) {
     if (myIdx !== -1) action = `<button id="settle" type="button">Open the seal</button>`;
   } else if (s.phase === PHASE.Over) {
     const won = !s.tie && me && s.winner.toLowerCase() === me.toLowerCase();
-    const winnerName = s.winner === ZeroAddress ? "Customs bot" : short(s.winner);
+    const winnerName =
+      s.winner === ZeroAddress ? "Customs bot" : vsHouse && s.winner === s.player1 ? "House bot" : short(s.winner);
     // A match the creator called off before anyone joined also ends as a tie, with no round played.
     const calledOff = s.tie && match.rounds.length === 0;
-    paper = `<h2>${calledOff ? "Called off" : s.tie ? "A draw" : won ? "You win the match" : myIdx === -1 ? `${winnerName} wins` : "Customs keeps the harbour"}</h2>
+    paper = `<h2>${calledOff ? "Called off" : s.tie ? "A draw" : won ? "You win the match" : myIdx === -1 || !s.vsBot ? `${winnerName} wins` : "Customs keeps the harbour"}</h2>
       <p class="meta">Match ${id} is closed.</p>
       <div class="line"><span>Chips</span><span>${s.chips0} : ${s.chips1}</span></div>
       <div class="line"><span>Cargo values ever made public</span><span>0</span></div>
@@ -534,7 +563,9 @@ function wire(id: number, s: GameView, myIdx: number) {
   const act = document.getElementById("act")!;
   const run = async (btn: HTMLButtonElement, label: string, fn: () => Promise<unknown>) => {
     busy = true;
-    btn.disabled = true;
+    // Every button of this move goes quiet, so a second click (Wave through, then Inspect) cannot race the first.
+    const all = [...act.querySelectorAll("button")];
+    all.forEach((b) => (b.disabled = true));
     const old = btn.textContent;
     btn.textContent = label;
     try {
@@ -542,7 +573,7 @@ function wire(id: number, s: GameView, myIdx: number) {
       await fn();
     } catch (e) {
       showError(e, act);
-      btn.disabled = false;
+      all.forEach((b) => (b.disabled = false));
       btn.textContent = old;
     } finally {
       busy = false;
@@ -592,13 +623,13 @@ function wire(id: number, s: GameView, myIdx: number) {
   }
   on("sign", "Sending your manifest…", async () => {
     const b = document.getElementById("sign") as HTMLButtonElement;
-    await send(writeGame().declare(id, Number(decl!.value)));
+    await sendFresh(() => writeGame().declare(id, Number(decl!.value)));
     if (s.vsBot) await settle(id, PHASE.Reveal, (t) => (b.textContent = t));
   });
-  on("pass", "Waving through…", () => send(writeGame().customs(id, false)));
+  on("pass", "Waving through…", () => sendFresh(() => writeGame().customs(id, false)));
   on("inspect", "Inspecting…", async () => {
     const b = document.getElementById("inspect") as HTMLButtonElement;
-    await send(writeGame().customs(id, true));
+    await sendFresh(() => writeGame().customs(id, true));
     await settle(id, PHASE.Reveal, (t) => (b.textContent = t));
   });
   on("settle", "Opening…", () => {

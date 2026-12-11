@@ -60,6 +60,19 @@ declare global {
  */
 let pinnedBlock = 0;
 export const pin = () => (pinnedBlock ? { blockTag: pinnedBlock } : {});
+/**
+ * Moves the pin up to the newest block a node reports, so moves made by the other player (or the house bot) show up.
+ * Without this a page that sent one transaction would keep reading that block until it sent the next one.
+ */
+export async function bumpPin() {
+  if (!pinnedBlock) return;
+  try {
+    const head = await reader.getBlockNumber();
+    if (head > pinnedBlock) pinnedBlock = head;
+  } catch {
+    /* keep the old pin; the next poll tries again */
+  }
+}
 
 export async function retry<T>(fn: () => Promise<T>, tries = 20, waitMs = 2500): Promise<T> {
   for (let i = 1; ; i++) {
