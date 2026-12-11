@@ -261,7 +261,7 @@ async function newGame(opponent: string, btn: HTMLButtonElement, stake = 0n) {
       await sendFresh(() => c.createStakedGame(opponent, 86400, stake));
     } else {
       btn.textContent = "Loading the first ship…";
-      await send(c.createGame(opponent, opponent === ZeroAddress ? 0 : 86400));
+      await sendFresh(() => c.createGame(opponent, opponent === ZeroAddress ? 0 : 86400));
     }
     const id = await retry(() => readGame.gameCount(pin()));
     location.search = `?game=${id}${V}`;

@@ -42,7 +42,16 @@ export function installPracticeWallet(rpc: string) {
   wallet = burner(provider);
   const w = wallet;
   const p = provider;
-  const request = async ({ method, params = [] }: { method: string; params?: unknown[] }) => {
+  const request = async (args: { method: string; params?: unknown[] }) => {
+    try {
+      return await handle(args);
+    } catch (e) {
+      // Hand ethers an EIP-1193 shaped error, so the page shows the real reason instead of "could not coalesce error".
+      const msg = (e as { shortMessage?: string; message?: string })?.shortMessage ?? (e as Error)?.message ?? String(e);
+      throw Object.assign(new Error(msg), { code: -32603, data: { message: msg } });
+    }
+  };
+  const handle = async ({ method, params = [] }: { method: string; params?: unknown[] }) => {
     switch (method) {
       case "eth_requestAccounts":
       case "eth_accounts":
@@ -94,6 +103,10 @@ export async function fundPractice(say: (t: string) => void): Promise<boolean> {
     try {
       const tx = await drip.sendTransaction({ to: wallet.address, value: DRIP, ...(await fees(provider)) });
       await tx.wait();
+      // The public RPC is load-balanced: a node that has not seen the drip yet would reject the first move for lack of
+      // gas. Wait until the balance is visible before handing over.
+      for (let j = 0; j < 15 && (await provider.getBalance(wallet.address)) < LOW; j++)
+        await new Promise((r) => setTimeout(r, 2000));
       return true;
     } catch (e) {
       if (i === 3) throw e;
