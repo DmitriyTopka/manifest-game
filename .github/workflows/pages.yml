@@ -30,6 +30,10 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build
+        env:
+          # Test-ETH drip for the no-wallet practice mode. It ends up in the public bundle on purpose (see web/src/practice.ts);
+          # keeping it out of git just keeps it out of the history.
+          VITE_DRIP_KEY: ${{ secrets.VITE_DRIP_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist

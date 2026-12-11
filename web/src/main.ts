@@ -20,6 +20,7 @@ import {
   writeGame,
 } from "./chain";
 import { OUTCOME_LABEL, loadMatch, type MatchRecord } from "./events";
+import { fundPractice, installPracticeWallet, practiceOn, setPractice } from "./practice";
 
 const app = document.getElementById("app")!;
 const walletBtn = document.getElementById("wallet") as HTMLButtonElement;
@@ -30,6 +31,9 @@ const STAMP = ["passed", "honest", "caught"];
 const STAMP_TEXT = ["WAVED THROUGH", "HONEST", "CAUGHT"];
 
 let me: string | null = null;
+
+/** The finished match the home page and README point to: a full solo match on the current contract. */
+const SHOWCASE = "?replay=3&v1";
 let poll: number | undefined;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -48,7 +52,7 @@ function showError(e: unknown, where?: HTMLElement) {
 async function ensureWallet() {
   if (me) return me;
   me = await connect();
-  walletBtn.textContent = short(me);
+  walletBtn.textContent = practiceOn() ? `Practice ${short(me)}` : short(me);
   return me;
 }
 
@@ -121,10 +125,14 @@ function home() {
       <p class="muted">Six rounds. Every unit you declare costs a chip of duty, so you want to declare less than you carry. Get caught lying and you pay a fine.
       Most chips plus hidden cargo at the end wins.</p>
       <div class="row" style="margin-top:20px">
-        <button id="solo" type="button">Play against customs</button>
+        <button id="practice" type="button">Play now, no wallet</button>
+        <a class="btn ghost" href="./${SHOWCASE}">Watch a finished match and verify it</a>
         <a class="btn ghost" href="./?how">How a round works</a>
       </div>
-      ${hasWallet() ? "" : `<p class="muted small" style="margin-top:12px">No wallet in this browser. You can still watch and verify a finished match below.</p>`}
+      <p class="muted small" style="margin-top:12px">Solo: you smuggle all six rounds and the bot is customs.
+      “Play now” runs a real match on Sepolia from a throwaway wallet made in this browser, gas included.
+      ${hasWallet() && !practiceOn() ? `<button id="solo" type="button" class="linkish">Play with my own wallet instead</button>` : ""}
+      ${practiceOn() ? `<button id="leavePractice" type="button" class="linkish">Use my own wallet instead</button>` : ""}</p>
       <div class="cards">
         <div class="card">
           <h3>Challenge a friend</h3>
@@ -166,8 +174,35 @@ function home() {
     </section>`);
 
   document
-    .getElementById("solo")!
-    .addEventListener("click", (ev) => newGame(ZeroAddress, ev.currentTarget as HTMLButtonElement));
+    .getElementById("solo")
+    ?.addEventListener("click", (ev) => newGame(ZeroAddress, ev.currentTarget as HTMLButtonElement));
+  document.getElementById("leavePractice")?.addEventListener("click", () => {
+    setPractice(false);
+    location.reload();
+  });
+  document.getElementById("practice")!.addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget as HTMLButtonElement;
+    btn.disabled = true;
+    try {
+      if (!practiceOn()) {
+        setPractice(true);
+        installPracticeWallet(import.meta.env.VITE_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com");
+        me = null;
+      }
+      btn.textContent = "Preparing your practice wallet…";
+      if (!(await fundPractice((t) => (btn.textContent = t)))) {
+        setPractice(false);
+        throw new Error(
+          "The free practice gas has run out. Play with MetaMask and free Sepolia ETH from a faucet, or watch a finished match.",
+        );
+      }
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = "Try again";
+      return showError(e);
+    }
+    newGame(ZeroAddress, btn);
+  });
   document.getElementById("duel")!.addEventListener("click", (ev) => {
     const v = (document.getElementById("opp") as HTMLInputElement).value.trim();
     if (!isAddress(v)) return showError(new Error("That does not look like a wallet address."));
@@ -675,7 +710,9 @@ async function replay(id: number) {
 
 // ---------------------------------------------------------------- router
 
-if (import.meta.env.DEV && import.meta.env.VITE_DEV_MNEMONIC) {
+if (practiceOn()) {
+  installPracticeWallet(import.meta.env.VITE_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com");
+} else if (import.meta.env.DEV && import.meta.env.VITE_DEV_MNEMONIC) {
   const { installDevWallet } = await import("./devwallet");
   installDevWallet(
     import.meta.env.VITE_DEV_MNEMONIC,
