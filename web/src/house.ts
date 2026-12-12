@@ -64,6 +64,9 @@ function chooseDeclaration(load: number) {
 
 let running = 0;
 
+/** How long the house leaves the final count to the visitor's page before doing it itself. */
+const FINAL_GRACE_MS = 45_000;
+
 /** Plays the house seat of match `id` until it is over. Safe to call again after a reload. */
 export function runHouse(id: number, onMove: () => void) {
   if (running === id) return;
@@ -73,6 +76,7 @@ export function runHouse(id: number, onMove: () => void) {
   const c = new Contract(CONTRACT, abi, w);
   let done = ""; // the last state this bot already acted on, so a stale read never makes it move twice
   let inspectedRound = -1;
+  let finalSeenAt = 0; // when this bot first saw the final count requested
 
   const tx = async (method: string, ...args: unknown[]) => {
     const f = c.getFunction(method);
@@ -115,9 +119,12 @@ export function runHouse(id: number, onMove: () => void) {
       await tx("customs", id, inspect);
       if (inspect) inspectedRound = round;
       done = sig;
+    } else if (phase === PHASE.FinalReveal && Date.now() - (finalSeenAt ||= Date.now()) < FINAL_GRACE_MS) {
+      // The visitor's page records the winner itself. Two senders in the same block means one of them reverts, so the
+      // house only steps in if the page has not done it within the grace period (a closed or frozen tab).
     } else if ((phase === PHASE.Reveal && inspectedRound === round) || phase === PHASE.FinalReveal) {
-      // The visitor's page opens the seal after its own inspections. The house opens the rest: its own inspections
-      // and the final count.
+      // The visitor's page opens the seal after its own inspections. The house opens its own inspections, and the
+      // final count when the page has not.
       const handle: string = await retry(() => c.getPending(id), 3, 2000);
       const r = await decryptPublic(handle);
       await tx(phase === PHASE.FinalReveal ? "finalize" : "resolveRound", id, r.cleartexts, r.proof);

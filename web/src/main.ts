@@ -626,7 +626,13 @@ function wire(id: number, s: GameView, myIdx: number) {
     await sendFresh(() => writeGame().declare(id, Number(decl!.value)));
     if (s.vsBot) await settle(id, PHASE.Reveal, (t) => (b.textContent = t));
   });
-  on("pass", "Waving through…", () => sendFresh(() => writeGame().customs(id, false)));
+  on("pass", "Waving through…", async () => {
+    const b = document.getElementById("pass") as HTMLButtonElement;
+    await sendFresh(() => writeGame().customs(id, false));
+    // Waving through the last ship starts the final count: record the winner from here, like after an inspection.
+    if ((await readState(id)).phase === PHASE.FinalReveal)
+      await settle(id, PHASE.FinalReveal, (t) => (b.textContent = t));
+  });
   on("inspect", "Inspecting…", async () => {
     const b = document.getElementById("inspect") as HTMLButtonElement;
     await sendFresh(() => writeGame().customs(id, true));
