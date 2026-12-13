@@ -64,9 +64,11 @@ The tests that matter most for confidentiality and fairness:
 - `a player with a short balance locks 0 and cannot win the other's stake`
 
 Contract used by the web client and by match 5:
-[`0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E`](https://sepolia.etherscan.io/address/0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E)
-on Sepolia, with staked duels; a full duel log is in [docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json). The
-first deployment,
+[`0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E`](https://sepolia.etherscan.io/address/0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E),
+source verified on
+[Blockscout](https://eth-sepolia.blockscout.com/address/0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E?tab=contract) and
+Sourcify on Sepolia, with staked duels; a full duel log is in
+[docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json). The first deployment,
 [`0xe6408a6860Ef8E93691ab323276389B01e1f79F7`](https://sepolia.etherscan.io/address/0xe6408a6860Ef8E93691ab323276389B01e1f79F7),
 holds solo match 3 (open its replay with `?replay=3&v1`).
 

@@ -6,12 +6,15 @@
 Play: [https://dmitriytopka.github.io/manifest-game/](https://dmitriytopka.github.io/manifest-game/), press **Play now,
 no wallet** for a real match on Sepolia from a throwaway wallet, gas included · Verify a finished match without a
 wallet: [replay of match 5](https://dmitriytopka.github.io/manifest-game/?replay=5) · Judges:
-[JUDGE_QUICKSTART.md](JUDGE_QUICKSTART.md)
+[JUDGE_QUICKSTART.md](JUDGE_QUICKSTART.md) · Contract, source verified on Blockscout and Sourcify:
+[`0x9AD4...e49E`](https://eth-sepolia.blockscout.com/address/0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E?tab=contract)
 
 > This project is not audited, endorsed or operated by Zama. Use at your own risk.
 
 Manifest is a two-player smuggling game where your cargo is encrypted onchain. Customs can stop you and search the ship.
-If they wave you through, nobody ever learns what you carried. Not your opponent, not the block explorer, not us.
+If they wave you through, nobody ever learns what you carried. Not your opponent, not the block explorer, not us. Solo
+and the duel against the house bot run from the browser alone: no wallet to install, no tokens to find, a throwaway key
+funded with test gas in a few seconds. Your own wallet comes in when you play a friend or stake cUSDT.
 
 You can play a friend over a day, one move at a time, or play solo against a customs bot whose decisions are themselves
 computed under encryption. **Duel the house bot, no wallet** puts you in the other chair too: roles swap every round,
@@ -33,7 +36,7 @@ plus the cargo you got through decide the match.
 | Fairness               | crates drawn with `FHE.randEuint8(4)` in the tx that starts the round; every outcome re-checkable                                                              | [Check a round yourself](#fairness-check-a-round-yourself), **Verify** button on the replay page                                                                                          |
 | Functionality          | full matches on Sepolia: solo match 5 played from the no-wallet mode, solo match 3, a staked duel (100 cUSDT each, 800 -> 900), match 18 against the house bot | [final tx of match 5](https://sepolia.etherscan.io/tx/0x21ae216ff464971e41bb14204d409bfafa23ffa8ed739231ff1adc4d1b5107b1), [docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json) |
 | Demo quality           | 3-minute video in the author's own voice, a full match played on Sepolia                                                                                       | _video link added at submission_                                                                                                                                                          |
-| Code quality           | 34 tests, CI on every push; heaviest game move 2.2% of the HCU limit                                                                                           | [test/Manifest.ts](test/Manifest.ts), `npm test`; [Numbers](#numbers)                                                                                                                     |
+| Code quality           | 34 tests, 98.5% of statements and 100% of functions covered, CI on every push; heaviest game move 2.2% of the HCU limit                                        | [test/Manifest.ts](test/Manifest.ts), `npm test`, `npm run coverage`; [Numbers](#numbers)                                                                                                 |
 
 ## What breaks if the state were public
 
