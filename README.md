@@ -6,7 +6,8 @@
 Play: [https://dmitriytopka.github.io/manifest-game/](https://dmitriytopka.github.io/manifest-game/), press **Play now,
 no wallet** for a real match on Sepolia from a throwaway wallet, gas included · Verify a finished match without a
 wallet: [replay of match 5](https://dmitriytopka.github.io/manifest-game/?replay=5) · Judges:
-[JUDGE_QUICKSTART.md](JUDGE_QUICKSTART.md) · Contract, source verified on Blockscout and Sourcify:
+[JUDGE_QUICKSTART.md](JUDGE_QUICKSTART.md) · Video: [2:28 on YouTube](https://youtu.be/sNQ5-q9Tc7M) · Contract, source
+verified on Blockscout and Sourcify:
 [`0x9AD4...e49E`](https://eth-sepolia.blockscout.com/address/0x9AD4F05e9Bc53829FE6b74d4A2A3a552e3c0e49E?tab=contract)
 
 > This project is not audited, endorsed or operated by Zama. Use at your own risk.
@@ -35,7 +36,7 @@ plus the cargo you got through decide the match.
 | Confidentiality design | 0 cargo values made public in a full match; a passed ship is never opened                                                                                      | [What is encrypted](#what-is-encrypted-and-what-is-public), [replay of match 5](https://dmitriytopka.github.io/manifest-game/?replay=5)                                                   |
 | Fairness               | crates drawn with `FHE.randEuint8(4)` in the tx that starts the round; every outcome re-checkable                                                              | [Check a round yourself](#fairness-check-a-round-yourself), **Verify** button on the replay page                                                                                          |
 | Functionality          | full matches on Sepolia: solo match 5 played from the no-wallet mode, solo match 3, a staked duel (100 cUSDT each, 800 -> 900), match 18 against the house bot | [final tx of match 5](https://sepolia.etherscan.io/tx/0x21ae216ff464971e41bb14204d409bfafa23ffa8ed739231ff1adc4d1b5107b1), [docs/runs/sepolia-duel-1.json](docs/runs/sepolia-duel-1.json) |
-| Demo quality           | 3-minute video in the author's own voice, a full match played on Sepolia                                                                                       | _video link added at submission_                                                                                                                                                          |
+| Demo quality           | 3-minute video in the author's own voice, a full match played on Sepolia                                                                                       | [2:28 video on YouTube](https://youtu.be/sNQ5-q9Tc7M)                                                                                                                                     |
 | Code quality           | 34 tests, 98.5% of statements and 100% of functions covered, CI on every push; heaviest game move 2.2% of the HCU limit                                        | [test/Manifest.ts](test/Manifest.ts), `npm test`, `npm run coverage`; [Numbers](#numbers)                                                                                                 |
 
 ## What breaks if the state were public
